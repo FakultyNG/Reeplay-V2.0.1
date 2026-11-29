@@ -88,6 +88,7 @@ workflows:
         XCODE_SCHEME: "Reeplay"
         BASE_URL: "https://api.reeplay.app/api/v1"
         PUBLIC_SHARE_ORIGIN: "https://go.reeplay.app"
+        RUN_IOS_SMOKE_TEST: "true"
       node: v22.13.1
       # Pin the stable iOS 27 SDK toolchain. `latest` previously resolved to
       # Xcode 26.6 on the selected image and triggered ITMS-90725.
@@ -99,6 +100,9 @@ workflows:
         - $HOME/Library/Caches/CocoaPods
         - $HOME/.cocoapods
     scripts:
+      - name: Record source revision and verify startup invariants
+        script: |
+          bash scripts/ios/verify-startup-source.sh
       - name: Verify Xcode and iOS SDK requirement
         script: |
           xcodebuild -version
@@ -132,6 +136,13 @@ workflows:
           test "$BASE_URL" = "https://api.reeplay.app/api/v1"
           test "$PUBLIC_SHARE_ORIGIN" = "https://go.reeplay.app"
           ! grep -R "up.railway.app\|typescript.reeplay.app" --exclude-dir=node_modules --exclude-dir=Pods --exclude-dir=build --exclude-dir=.git --include='*.ts' --include='*.tsx' --include='*.js' --include='*.json' .
+      - name: Launch-test iOS Release build
+        script: |
+          if [[ "$RUN_IOS_SMOKE_TEST" = "true" ]]; then
+            bash scripts/ios/release-smoke-test.sh
+          else
+            echo "Release smoke test explicitly disabled by RUN_IOS_SMOKE_TEST=$RUN_IOS_SMOKE_TEST"
+          fi
       - name: Apply App Store signing profiles
         script: |
           xcode-project use-profiles \
@@ -159,8 +170,14 @@ workflows:
           xcode-project build-ipa \
             --workspace "$CM_BUILD_DIR/ios/$XCODE_WORKSPACE" \
             --scheme "$XCODE_SCHEME"
+      - name: Verify archived application startup assets
+        script: |
+          bash scripts/ios/verify-archive.sh
     artifacts:
       - build/ios/ipa/*.ipa
+      - ios-build-commit.txt
+      - ios-archive-verification.txt
+      - build/ios/smoke-test/**
       - ios/Podfile.lock
       - /tmp/xcodebuild_logs/*.log
       - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.app

@@ -15,6 +15,10 @@ import LottieView from 'lottie-react-native';
 import {authGet, authSet, AUTH_MMKV_KEYS} from '@/Utils/authMmkv';
 import {useAppPersistStore} from '@/store/zustand.store';
 import {preloadStartupContent} from '@/Utils/startupContentBootstrap';
+import {
+  recordStartupFailure,
+  recordStartupStage,
+} from '@/Utils/startupDiagnostics';
 
 export const HAS_ONBOARD = AUTH_MMKV_KEYS.HAS_ONBOARD;
 export const hasUserDetails = AUTH_MMKV_KEYS.USER;
@@ -34,15 +38,17 @@ const Splashscreen = () => {
     try {
       const hasOnboard = await authGet(HAS_ONBOARD);
       if (hasOnboard) {
+        recordStartupStage('splash_to_auth');
         navigation.replace(routes.AUTH);
       } else {
         await authSet(HAS_ONBOARD, 'true');
+        recordStartupStage('splash_to_onboarding');
         navigation.replace(routes.ONBOARDING_SCREEN);
       }
     } catch (error) {
       // A corrupted/temporarily unavailable secure store must not strand the
       // user on the splash screen. Onboarding is the safest recovery route.
-      console.warn('[splash] local startup state unavailable', error);
+      recordStartupFailure('splash_navigation_state', error);
       navigation.replace(routes.ONBOARDING_SCREEN);
     }
   }, [navigation]);
@@ -69,8 +75,12 @@ const Splashscreen = () => {
       }
     };
 
-    getUser();
-    setDefaultLockState();
+    void getUser().catch(error =>
+      recordStartupFailure('splash_user_restore', error),
+    );
+    void setDefaultLockState().catch(error =>
+      recordStartupFailure('splash_lock_state', error),
+    );
     // Do not await this: public home data warms while the animation plays and
     // navigation remains controlled only by the local splash asset.
     preloadStartupContent().catch(() => {

@@ -21,16 +21,20 @@ interface FallbackProps {
  * These errors do NOT crash the app but indicate broken UI states.
  */
 const logErrorToCrashlytics = (error: Error, stackTrace?: string) => {
-    crashlytics().recordError(error);
+    try {
+        crashlytics().recordError(error);
 
-    if (stackTrace) {
-        crashlytics().log(stackTrace);
+        if (stackTrace) {
+            crashlytics().log(stackTrace);
+        }
+
+        void crashlytics().setAttributes({
+            error_source: 'react_error_boundary',
+            is_fatal: 'false',
+        });
+    } catch {
+        // The fallback UI must still render if diagnostics are unavailable.
     }
-
-    crashlytics().setAttributes({
-        error_source: 'react_error_boundary',
-        is_fatal: 'false',
-    });
 };
 
 const CustomFallback = ({ error, resetError }: FallbackProps) => (

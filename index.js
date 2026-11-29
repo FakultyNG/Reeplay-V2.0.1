@@ -17,8 +17,10 @@ import notifee, {
   AndroidStyle,
 } from '@notifee/react-native';
 import {notifyNotificationReceived, queueNotificationOpen} from './Utils/notificationNavigation';
+import {recordStartupFailure, recordStartupStage} from './Utils/startupDiagnostics';
 
 const onMessageReceived = async message => {
+  try {
   const data = message.data || {};
   // Android/iOS already renders notification payloads while backgrounded.
   // Only create our own notification for foreground or data-only messages.
@@ -66,27 +68,36 @@ const onMessageReceived = async message => {
     await notifee.incrementBadgeCount();
     notifyNotificationReceived({...data, _messageId: message.messageId || ''});
   }
+  } catch (error) {
+    recordStartupFailure('notification_message_handler', error);
+  }
 };
 
-messaging().setBackgroundMessageHandler(onMessageReceived);
-messaging().onMessage(onMessageReceived);
-
-notifee.onBackgroundEvent(async ({type, detail}) => {
-  const {notification} = detail;
-
-  // Check if the user pressed the "Mark as read" action
-  if (type === EventType.PRESS) {
-    queueNotificationOpen(notification?.data);
-    if (notification?.id) await notifee.cancelNotification(notification.id);
-  }
-});
-
-notifee.onForegroundEvent(async ({type, detail}) => {
-  const {notification} = detail;
-  if (type === EventType.PRESS) {
-    queueNotificationOpen(notification?.data);
-    if (notification?.id) await notifee.cancelNotification(notification.id);
-  }
-});
-
+// Register the React Native root before optional notification listeners. A
+// notification SDK registration failure must not prevent React from mounting.
 AppRegistry.registerComponent(appName, () => App);
+recordStartupStage('app_registry_registered');
+
+try {
+  messaging().setBackgroundMessageHandler(onMessageReceived);
+  messaging().onMessage(onMessageReceived);
+
+  notifee.onBackgroundEvent(async ({type, detail}) => {
+    const {notification} = detail;
+
+    if (type === EventType.PRESS) {
+      queueNotificationOpen(notification?.data);
+      if (notification?.id) await notifee.cancelNotification(notification.id);
+    }
+  });
+
+  notifee.onForegroundEvent(async ({type, detail}) => {
+    const {notification} = detail;
+    if (type === EventType.PRESS) {
+      queueNotificationOpen(notification?.data);
+      if (notification?.id) await notifee.cancelNotification(notification.id);
+    }
+  });
+} catch (error) {
+  recordStartupFailure('notification_listener_registration', error);
+}

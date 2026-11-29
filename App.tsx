@@ -16,6 +16,7 @@ import {
   AppState,
   BackHandler,
   Linking,
+  Image,
   Platform,
   StyleSheet,
   StatusBar,
@@ -81,14 +82,24 @@ import {
   refreshLiveFeatureSetting,
   useLiveFeatureStore,
 } from '@/store/liveFeature.store';
+import {
+  recordStartupFailure,
+  recordStartupStage,
+} from '@/Utils/startupDiagnostics';
 
 const LEFT_APP_TIME = AUTH_MMKV_KEYS.LEFT_APP_TIME;
 const API_ENVIRONMENT_KEY = 'API_BASE_URL';
 const STARTUP_REQUEST_TIMEOUT_MS = 5000;
+const LOCAL_STARTUP_FALLBACK_MS = 2000;
 
 const StartupScreen = () => (
   <View style={startupStyles.container}>
     <StatusBar barStyle="light-content" backgroundColor="#000" />
+    <Image
+      source={require('@/assets/images/smallLogo.png')}
+      resizeMode="contain"
+      style={startupStyles.logo}
+    />
   </View>
 );
 
@@ -155,6 +166,15 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     let isMounted = true;
+    const localStartupFallback = setTimeout(() => {
+      if (isMounted) {
+        recordStartupFailure(
+          'local_initialization_timeout',
+          new Error('Local initialization exceeded its render deadline'),
+        );
+        setIsBackendEnvironmentReady(true);
+      }
+    }, LOCAL_STARTUP_FALLBACK_MS);
 
     const migrateBackendEnvironment = async () => {
       let hasSkipped = false;
@@ -184,11 +204,13 @@ function App(): React.JSX.Element {
           hasSkipped = false;
         }
       } catch (error) {
-        console.warn('[startup] local environment initialization failed', error);
+        recordStartupFailure('local_environment_initialization', error);
       } finally {
         // Local migration is the only work that must finish before navigation.
         // Never hide the splash behind Railway, DNS, or a captive network.
         if (isMounted) {
+          clearTimeout(localStartupFallback);
+          recordStartupStage('local_environment_ready');
           setIsBackendEnvironmentReady(true);
         }
       }
@@ -221,7 +243,7 @@ function App(): React.JSX.Element {
           }
         }
       } catch (error) {
-        console.warn('[startup] remote settings refresh failed', error);
+        recordStartupFailure('remote_settings_refresh', error);
       }
     };
 
@@ -229,6 +251,7 @@ function App(): React.JSX.Element {
 
     return () => {
       isMounted = false;
+      clearTimeout(localStartupFallback);
     };
   }, [setGuest, setGuestAccessEnabled]);
 
@@ -240,11 +263,14 @@ function App(): React.JSX.Element {
       queueNotificationOpen({...message.data, _messageId: message.messageId || ''});
     });
 
-    messaging().getInitialNotification().then(message => {
-      if (message) {
-        queueNotificationOpen({...message.data, _messageId: message.messageId || ''});
-      }
-    });
+    messaging()
+      .getInitialNotification()
+      .then(message => {
+        if (message) {
+          queueNotificationOpen({...message.data, _messageId: message.messageId || ''});
+        }
+      })
+      .catch(error => recordStartupFailure('initial_notification', error));
 
     return () => {
       tokenSubscription();
@@ -531,14 +557,32 @@ function App(): React.JSX.Element {
   }, [liveEnabled, navigationReady]);
 
   useEffect(() => {
-    startAnalyticsSession();
-    handleTest();
-    ensureAESKeysExist();
-    Orientation.lockToPortrait();
+    recordStartupStage('react_root_mounted');
+
+    try {
+      startAnalyticsSession();
+    } catch (error) {
+      recordStartupFailure('analytics_session', error);
+    }
+
+    void handleTest().catch(error =>
+      recordStartupFailure('notification_bootstrap', error),
+    );
+    void ensureAESKeysExist().catch(error =>
+      recordStartupFailure('aes_key_initialization', error),
+    );
+
+    try {
+      Orientation.lockToPortrait();
+    } catch (error) {
+      recordStartupFailure('orientation_lock', error);
+    }
   }, []);
 
   useEffect(() => {
-    NetInfo.fetch().then(applyNetworkState);
+    NetInfo.fetch()
+      .then(applyNetworkState)
+      .catch(error => recordStartupFailure('initial_network_state', error));
     const unsubscribe = addEventListener(applyNetworkState);
 
     return () => {
@@ -572,6 +616,7 @@ function App(): React.JSX.Element {
           ref={navigationRef}
           theme={navTheme}
           onReady={() => {
+            recordStartupStage('navigation_ready');
             setNavigationReady(true);
             const routeName = navigationRef.current?.getCurrentRoute()?.name;
             setCurrentRouteName(routeName);
@@ -631,5 +676,9 @@ const startupStyles = StyleSheet.create({
     justifyContent: 'center',
     gap: 24,
     backgroundColor: '#000',
+  },
+  logo: {
+    width: 140,
+    height: 140,
   },
 });

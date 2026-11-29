@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useEffect} from 'react';
 import {createNativeStackNavigator, NativeStackNavigationProp} from '@react-navigation/native-stack';
 import routes from './routes';
 import Splashscreen from '@/Screens/Splashscreen/Splashscreen';
@@ -15,6 +15,7 @@ import SetNewPIN from '@/Screens/authentication/SetNewPIN';
 import InterestScreen from '@/Screens/authentication/InterestScreen';
 import AppPIN from '@/Screens/authentication/AppPIN';
 import ProfilePicUpdate from '@/Screens/authentication/ProfilePicUpdate';
+import {recordStartupStage} from '@/Utils/startupDiagnostics';
 
 const Auth = createNativeStackNavigator();
 
@@ -40,6 +41,10 @@ export type AuthParamsNavigator =
   NativeStackNavigationProp<AuthStackParamList>;
 
 const AuthNavigation = () => {
+  useEffect(() => {
+    recordStartupStage('auth_navigator_mounted');
+  }, []);
+
   return (
     <Auth.Navigator
       initialRouteName={routes.GET_STARTED_SCREEN}

@@ -42,6 +42,7 @@ import type {IAdsData} from '@/types/api/content.types';
 import {useGuestAccessStore} from '@/store/guestAccess.store';
 import {startGuestSession} from '@/Utils/guestAccess';
 import WelcomeAdPlayer from './components/WelcomeAdPlayer';
+import {recordStartupStage} from '@/Utils/startupDiagnostics';
 
 export const HAS_SET_NEWPIN = AUTH_MMKV_KEYS.HAS_SET_NEWPIN;
 const HAS_LOCK_APP = AUTH_MMKV_KEYS.HAS_LOCK_APP;
@@ -64,6 +65,10 @@ const GetStartedScreen = ({ handleFunc, screen }: { handleFunc?: () => void, scr
     state => state.showAutomaticLoginRequired,
   );
   const [adRequestComplete, setAdRequestComplete] = useState(false);
+
+  useEffect(() => {
+    recordStartupStage('auth_screen_mounted');
+  }, []);
 
   async function handleLogin() {
     if (lock) {

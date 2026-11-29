@@ -1,5 +1,5 @@
 import {StatusBar, StyleSheet, View} from 'react-native';
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {AppImage, AppView} from '@/components';
 import Onboarding from 'react-native-onboarding-swiper';
 import colors from '@/configs/colors';
@@ -10,10 +10,15 @@ import {RedTick} from '@/assets/icons';
 import {useNavigation} from '@react-navigation/native';
 import {OnboardingScreenProps} from '@/types/typings';
 import routes from '@/navigation/routes';
+import {recordStartupStage} from '@/Utils/startupDiagnostics';
 
 const OnboardingScreen = () => {
   const navigation = useNavigation<OnboardingScreenProps>();
   const [currentIndex, setCurrentIndex] = useState(0);
+
+  useEffect(() => {
+    recordStartupStage('onboarding_screen_mounted');
+  }, []);
 
   const handlePageCallBack = (pageNumber: number) => {
     setCurrentIndex(pageNumber);

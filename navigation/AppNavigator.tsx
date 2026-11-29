@@ -28,6 +28,7 @@ import LanguageScreen from '@/Screens/Language/LanguageScreen';
 import {LiveEvents} from '@/types/api/live.types';
 import {ICast, IVoteInfo} from '@/types/api/content.types';
 import OrientationWrapper, { OrientationInjectedProps } from '@/components/OrientationWrapper';
+import {recordStartupStage} from '@/Utils/startupDiagnostics';
 
 const RootStack = createNativeStackNavigator();
 
@@ -88,6 +89,11 @@ export type RootStackParamList = {
 export type RootNav = NativeStackNavigationProp<RootStackParamList>;
 
 const AppNavigator = (): JSX.Element => {
+  useEffect(() => {
+    recordStartupStage('app_navigator_mounted');
+    recordStartupStage('initial_route_splash');
+  }, []);
+
   return (
     <RootStack.Navigator
       initialRouteName={routes.SPLASH_SCREEN}

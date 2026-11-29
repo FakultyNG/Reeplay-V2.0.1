@@ -92,16 +92,32 @@ const API_ENVIRONMENT_KEY = 'API_BASE_URL';
 const STARTUP_REQUEST_TIMEOUT_MS = 5000;
 const LOCAL_STARTUP_FALLBACK_MS = 2000;
 
-const StartupScreen = () => (
-  <View style={startupStyles.container}>
-    <StatusBar barStyle="light-content" backgroundColor="#000" />
-    <Image
-      source={require('@/assets/images/smallLogo.png')}
-      resizeMode="contain"
-      style={startupStyles.logo}
-    />
-  </View>
-);
+const StartupScreen = () => {
+  useEffect(() => {
+    recordStartupStage('startup_gate_mounted');
+    return () => recordStartupStage('startup_gate_unmounted');
+  }, []);
+
+  return (
+    <View style={startupStyles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="#000" />
+      <Image
+        source={require('@/assets/images/smallLogo.png')}
+        resizeMode="contain"
+        style={startupStyles.logo}
+      />
+    </View>
+  );
+};
+
+const NavigationMountDiagnostics = () => {
+  useEffect(() => {
+    recordStartupStage('navigation_container_mounted');
+    return () => recordStartupStage('navigation_container_unmounted');
+  }, []);
+
+  return null;
+};
 
 const PUBLIC_ROUTES = new Set<string>([
   routes.SPLASH_SCREEN,
@@ -166,8 +182,12 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     let isMounted = true;
+    let localStartupDeadlineReached = false;
+    recordStartupStage('local_startup_timeout_armed');
     const localStartupFallback = setTimeout(() => {
       if (isMounted) {
+        localStartupDeadlineReached = true;
+        recordStartupStage('local_startup_timeout');
         recordStartupFailure(
           'local_initialization_timeout',
           new Error('Local initialization exceeded its render deadline'),
@@ -210,6 +230,9 @@ function App(): React.JSX.Element {
         // Never hide the splash behind Railway, DNS, or a captive network.
         if (isMounted) {
           clearTimeout(localStartupFallback);
+          if (!localStartupDeadlineReached) {
+            recordStartupStage('local_startup_timeout_cancelled');
+          }
           recordStartupStage('local_environment_ready');
           setIsBackendEnvironmentReady(true);
         }
@@ -557,6 +580,7 @@ function App(): React.JSX.Element {
   }, [liveEnabled, navigationReady]);
 
   useEffect(() => {
+    recordStartupStage('app_mounted');
     recordStartupStage('react_root_mounted');
 
     try {
@@ -647,6 +671,7 @@ function App(): React.JSX.Element {
               setIsSessionExpired(false);
             }
           }}>
+          <NavigationMountDiagnostics />
           {stage !== 'downloadScreen' && <AppNavigator />}
           {isLock && <ModalComponent />}
           {showSessionModal && <SessionComponent />}

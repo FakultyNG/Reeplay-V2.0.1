@@ -66,30 +66,99 @@ xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b
 xcrun simctl install "$UDID" "$APP_PATH"
 
+capture_cold_checkpoint() {
+  local elapsed="$1"
+  local screenshot="$ARTIFACT_DIR/cold-launch-${elapsed}s.png"
+  local runtime_log="$ARTIFACT_DIR/cold-Reeplay-${elapsed}s.log"
+
+  kill -0 "$COLD_PID"
+  xcrun simctl io "$UDID" screenshot "$screenshot"
+  xcrun simctl spawn "$UDID" log show \
+    --style compact \
+    --last 3m \
+    --predicate 'process == "Reeplay"' > "$runtime_log" || true
+  python3 scripts/ios/assert-screenshot-visible.py "$screenshot"
+}
+
+assert_marker() {
+  local marker="$1"
+  if ! grep -Fq "[startup] $marker" "$ARTIFACT_DIR/cold-Reeplay.log"; then
+    echo "Missing release startup marker: $marker" >&2
+    exit 1
+  fi
+}
+
 # Cold launch: native startup, Google Cast initialization, Hermes bundle load,
-# and the first React render must all complete without process termination.
+# and the first destination render must all complete without termination.
+xcrun simctl spawn "$UDID" log erase --all >/dev/null 2>&1 || true
 COLD_LAUNCH_OUTPUT="$(xcrun simctl launch --terminate-running-process "$UDID" com.reeplayv2)"
 printf '%s\n' "$COLD_LAUNCH_OUTPUT" | tee "$ARTIFACT_DIR/cold-launch.txt"
 COLD_PID="$(printf '%s\n' "$COLD_LAUNCH_OUTPUT" | awk '{print $NF}')"
 [[ "$COLD_PID" =~ ^[0-9]+$ ]]
-sleep 10
-kill -0 "$COLD_PID"
-xcrun simctl io "$UDID" screenshot "$ARTIFACT_DIR/cold-launch.png"
-xcrun simctl spawn "$UDID" log show --style compact --last 2m --predicate 'process == "Reeplay"' > "$ARTIFACT_DIR/cold-Reeplay.log" || true
-if grep -Eiq 'No Firebase App.*\[DEFAULT\]|runtime not ready|Unhandled JS Exception' "$ARTIFACT_DIR/cold-Reeplay.log"; then
+sleep 2
+capture_cold_checkpoint 2
+sleep 3
+capture_cold_checkpoint 5
+sleep 5
+capture_cold_checkpoint 10
+sleep 5
+capture_cold_checkpoint 15
+cp "$ARTIFACT_DIR/cold-launch-10s.png" "$ARTIFACT_DIR/cold-launch.png"
+cp "$ARTIFACT_DIR/cold-Reeplay-15s.log" "$ARTIFACT_DIR/cold-Reeplay.log"
+
+if ! grep -Fq '[startup] startup_gate_unmounted' "$ARTIFACT_DIR/cold-Reeplay.log"; then
+  echo 'App.tsx StartupScreen remained visible at 15 seconds' | tee "$ARTIFACT_DIR/startup-stage-at-15s.txt"
+elif grep -Fq '[startup] splash_mounted' "$ARTIFACT_DIR/cold-Reeplay.log" && \
+     ! grep -Fq '[startup] splash_unmounted' "$ARTIFACT_DIR/cold-Reeplay.log"; then
+  echo 'Splashscreen.tsx fallback/Lottie screen remained visible at 15 seconds' | tee "$ARTIFACT_DIR/startup-stage-at-15s.txt"
+else
+  echo 'Startup logo stages exited before 15 seconds' | tee "$ARTIFACT_DIR/startup-stage-at-15s.txt"
+fi
+
+# Keep non-fatal simulator-only Firebase/Keychain/push warnings as separate
+# evidence. They are not equivalent to a fatal JS exception.
+grep -Ei 'I-COR000003|FirebaseInstallations|Keychain|aps-environment|push entitlement' \
+  "$ARTIFACT_DIR/cold-Reeplay.log" > "$ARTIFACT_DIR/cold-firebase-warnings.log" || true
+
+if grep -Eiq 'runtime not ready|Unhandled JS Exception|Terminating app due to uncaught exception|fatal.*No Firebase App' "$ARTIFACT_DIR/cold-Reeplay.log"; then
   echo "Release cold launch reported an unhandled JavaScript/Firebase startup failure" >&2
   exit 1
 fi
-if ! grep -Fq '[startup] navigation_ready' "$ARTIFACT_DIR/cold-Reeplay.log"; then
-  echo "React Native did not report a navigation-ready cold launch" >&2
+
+assert_marker app_mounted
+assert_marker startup_gate_mounted
+assert_marker local_startup_timeout_armed
+if ! grep -Eq '\[startup\] (local_startup_timeout|local_startup_timeout_cancelled)' "$ARTIFACT_DIR/cold-Reeplay.log"; then
+  echo "The local startup deadline was neither reached nor cancelled" >&2
   exit 1
 fi
-python3 scripts/ios/assert-screenshot-visible.py "$ARTIFACT_DIR/cold-launch.png"
+assert_marker local_environment_ready
+assert_marker startup_gate_unmounted
+assert_marker navigation_container_mounted
+assert_marker navigation_ready
+assert_marker app_navigator_mounted
+assert_marker initial_route_splash
+assert_marker splash_mounted
+assert_marker splash_timeout_armed
+if ! grep -Eq '\[startup\] (splash_timeout|splash_timeout_cancelled)' "$ARTIFACT_DIR/cold-Reeplay.log"; then
+  echo "The splash deadline was neither reached nor cancelled" >&2
+  exit 1
+fi
+if ! grep -Eq '\[startup\] splash_replace_(auth|onboarding)_requested' "$ARTIFACT_DIR/cold-Reeplay.log"; then
+  echo "Splash never requested a destination replacement" >&2
+  exit 1
+fi
+if ! grep -Eq '\[startup\] (onboarding_screen_mounted|auth_screen_mounted)' "$ARTIFACT_DIR/cold-Reeplay.log"; then
+  echo "Neither onboarding nor the first auth screen mounted" >&2
+  exit 1
+fi
+assert_marker splash_unmounted
 
 # Exercise URL forwarding and a second (warm-path) launch.
 xcrun simctl openurl "$UDID" 'reeplay://startup-smoke-test'
 sleep 2
 xcrun simctl terminate "$UDID" com.reeplayv2
+xcrun simctl spawn "$UDID" log erase --all >/dev/null 2>&1 || true
 WARM_LAUNCH_OUTPUT="$(xcrun simctl launch "$UDID" com.reeplayv2)"
 printf '%s\n' "$WARM_LAUNCH_OUTPUT" | tee "$ARTIFACT_DIR/warm-launch.txt"
 WARM_PID="$(printf '%s\n' "$WARM_LAUNCH_OUTPUT" | awk '{print $NF}')"
@@ -98,12 +167,16 @@ sleep 5
 kill -0 "$WARM_PID"
 xcrun simctl io "$UDID" screenshot "$ARTIFACT_DIR/warm-launch.png"
 xcrun simctl spawn "$UDID" log show --style compact --last 3m --predicate 'process == "Reeplay"' > "$ARTIFACT_DIR/Reeplay.log" || true
-if grep -Eiq 'No Firebase App.*\[DEFAULT\]|runtime not ready|Unhandled JS Exception' "$ARTIFACT_DIR/Reeplay.log"; then
+if grep -Eiq 'runtime not ready|Unhandled JS Exception|Terminating app due to uncaught exception|fatal.*No Firebase App' "$ARTIFACT_DIR/Reeplay.log"; then
   echo "Release warm launch reported an unhandled JavaScript/Firebase startup failure" >&2
   exit 1
 fi
+if ! grep -Eq '\[startup\] (onboarding_screen_mounted|auth_screen_mounted)' "$ARTIFACT_DIR/Reeplay.log"; then
+  echo "The first destination screen did not mount on warm launch" >&2
+  exit 1
+fi
 if ! grep -Fq '[startup] navigation_ready' "$ARTIFACT_DIR/Reeplay.log"; then
-  echo "React Native did not report a navigation-ready warm launch" >&2
+  echo "React Navigation did not become ready on warm launch" >&2
   exit 1
 fi
 python3 scripts/ios/assert-screenshot-visible.py "$ARTIFACT_DIR/warm-launch.png"

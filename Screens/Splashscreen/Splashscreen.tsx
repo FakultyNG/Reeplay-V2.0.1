@@ -29,29 +29,51 @@ const Splashscreen = () => {
   const dispatch = useAppDispatch();
   const setIsSessionExpired = useAppPersistStore(s => s.setIsSessionExpired);
   const hasNavigated = useRef(false);
+  const splashDeadlineReached = useRef(false);
   const [animationLoaded, setAnimationLoaded] = useState(false);
+
+  const replaceWith = useCallback((destination: 'auth' | 'onboarding', reason: string) => {
+    if (hasNavigated.current) return;
+
+    recordStartupStage(`splash_replace_${destination}_requested`);
+
+    try {
+      hasNavigated.current = true;
+      if (destination === 'auth') {
+        navigation.replace(routes.AUTH);
+      } else {
+        navigation.replace(routes.ONBOARDING_SCREEN);
+      }
+      recordStartupStage(`splash_replace_${destination}_returned`);
+      recordStartupStage(`splash_navigation_reason_${reason}`);
+    } catch (error) {
+      hasNavigated.current = false;
+      recordStartupFailure('splash_navigation_replace', error);
+    }
+  }, [navigation]);
 
   const handleNav = useCallback(async () => {
     if (hasNavigated.current) return;
-    hasNavigated.current = true;
 
+    recordStartupStage('splash_auth_state_read_started');
     try {
       const hasOnboard = await authGet(HAS_ONBOARD);
+      recordStartupStage('splash_auth_state_read_finished');
       if (hasOnboard) {
         recordStartupStage('splash_to_auth');
-        navigation.replace(routes.AUTH);
+        replaceWith('auth', 'stored_state');
       } else {
         await authSet(HAS_ONBOARD, 'true');
         recordStartupStage('splash_to_onboarding');
-        navigation.replace(routes.ONBOARDING_SCREEN);
+        replaceWith('onboarding', 'stored_state');
       }
     } catch (error) {
       // A corrupted/temporarily unavailable secure store must not strand the
       // user on the splash screen. Onboarding is the safest recovery route.
       recordStartupFailure('splash_navigation_state', error);
-      navigation.replace(routes.ONBOARDING_SCREEN);
+      replaceWith('onboarding', 'storage_error');
     }
-  }, [navigation]);
+  }, [replaceWith]);
 
   async function setDefaultLockState() {
     const lockState = await authGet(HAS_LOCK_APP);
@@ -59,6 +81,11 @@ const Splashscreen = () => {
       await authSet(HAS_LOCK_APP, 'true');
     }
   }
+
+  useEffect(() => {
+    recordStartupStage('splash_mounted');
+    return () => recordStartupStage('splash_unmounted');
+  }, []);
 
   useEffect(() => {
     // Never show session modal on splash / public bootstrap.
@@ -91,11 +118,21 @@ const Splashscreen = () => {
   useEffect(() => {
     // dotLottie completion callbacks have occasionally not fired in iOS
     // release builds. Always continue after a short bounded splash interval.
+    recordStartupStage('splash_timeout_armed');
     const fallback = setTimeout(() => {
-      void handleNav();
+      splashDeadlineReached.current = true;
+      recordStartupStage('splash_timeout');
+      // The deadline must be independent of an earlier MMKV/auth read. The
+      // previous guarded call could not recover from a stalled first attempt.
+      replaceWith('onboarding', 'timeout');
     }, 3500);
-    return () => clearTimeout(fallback);
-  }, [handleNav]);
+    return () => {
+      clearTimeout(fallback);
+      if (!splashDeadlineReached.current) {
+        recordStartupStage('splash_timeout_cancelled');
+      }
+    };
+  }, [replaceWith]);
 
   return (
     <SafeAreaView style={[styles.center, styles.container]}>
@@ -114,9 +151,18 @@ const Splashscreen = () => {
         speed={1}
         resizeMode="contain"
         style={styles.animation}
-        onAnimationLoaded={() => setAnimationLoaded(true)}
-        onAnimationFinish={() => void handleNav()}
-        onAnimationFailure={() => void handleNav()}
+        onAnimationLoaded={() => {
+          recordStartupStage('splash_animation_loaded');
+          setAnimationLoaded(true);
+        }}
+        onAnimationFinish={() => {
+          recordStartupStage('splash_animation_finished');
+          void handleNav();
+        }}
+        onAnimationFailure={error => {
+          recordStartupFailure('splash_animation', error);
+          void handleNav();
+        }}
       />
     </SafeAreaView>
   );

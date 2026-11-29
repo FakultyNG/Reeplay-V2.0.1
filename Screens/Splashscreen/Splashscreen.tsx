@@ -1,8 +1,9 @@
 import {
   Image,
-  SafeAreaView,
+  Platform,
   StatusBar,
   StyleSheet,
+  View,
 } from 'react-native';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useNavigation} from '@react-navigation/native';
@@ -19,10 +20,17 @@ import {
   recordStartupFailure,
   recordStartupStage,
 } from '@/Utils/startupDiagnostics';
+import {preloadWelcomeAds} from '@/Utils/welcomeAdBootstrap';
+import {
+  getIOSLaunchIconVisibleAt,
+  IOS_STATIC_ICON_MAX_MS,
+  IOS_STATIC_ICON_MIN_MS,
+} from '@/Utils/iosLaunchSequence';
 
 export const HAS_ONBOARD = AUTH_MMKV_KEYS.HAS_ONBOARD;
 export const hasUserDetails = AUTH_MMKV_KEYS.USER;
 const HAS_LOCK_APP = AUTH_MMKV_KEYS.HAS_LOCK_APP;
+const iosLaunchIcon = require('../../android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png');
 
 const Splashscreen = () => {
   const navigation = useNavigation<SplashScreenProps>();
@@ -31,6 +39,18 @@ const Splashscreen = () => {
   const hasNavigated = useRef(false);
   const splashDeadlineReached = useRef(false);
   const [animationLoaded, setAnimationLoaded] = useState(false);
+  const [showStaticIcon, setShowStaticIcon] = useState(Platform.OS === 'ios');
+  const animationLoadedRef = useRef(false);
+  const animationStartedRef = useRef(false);
+  const lottieRef = useRef<LottieView>(null);
+
+  const startIOSAnimation = useCallback((reason: string) => {
+    if (Platform.OS !== 'ios' || animationStartedRef.current) return;
+    animationStartedRef.current = true;
+    setShowStaticIcon(false);
+    recordStartupStage(`splash_animation_started_${reason}`);
+    requestAnimationFrame(() => lottieRef.current?.play());
+  }, []);
 
   const replaceWith = useCallback((destination: 'auth' | 'onboarding', reason: string) => {
     if (hasNavigated.current) return;
@@ -88,6 +108,27 @@ const Splashscreen = () => {
   }, []);
 
   useEffect(() => {
+    if (Platform.OS !== 'ios') return undefined;
+
+    const elapsed = Date.now() - getIOSLaunchIconVisibleAt();
+    const minimumDelay = Math.max(0, IOS_STATIC_ICON_MIN_MS - elapsed);
+    const maximumDelay = Math.max(0, IOS_STATIC_ICON_MAX_MS - elapsed);
+    const minimumTimer = setTimeout(() => {
+      recordStartupStage('ios_static_splash_minimum_elapsed');
+      if (animationLoadedRef.current) startIOSAnimation('ready');
+    }, minimumDelay);
+    const maximumTimer = setTimeout(
+      () => startIOSAnimation('deadline'),
+      maximumDelay,
+    );
+
+    return () => {
+      clearTimeout(minimumTimer);
+      clearTimeout(maximumTimer);
+    };
+  }, [startIOSAnimation]);
+
+  useEffect(() => {
     // Never show session modal on splash / public bootstrap.
     setIsSessionExpired(false);
 
@@ -113,6 +154,7 @@ const Splashscreen = () => {
     preloadStartupContent().catch(() => {
       // Startup remains cache-first when the network is unavailable.
     });
+    if (Platform.OS === 'ios') void preloadWelcomeAds();
   }, [dispatch, setIsSessionExpired]);
 
   useEffect(() => {
@@ -125,7 +167,7 @@ const Splashscreen = () => {
       // The deadline must be independent of an earlier MMKV/auth read. The
       // previous guarded call could not recover from a stalled first attempt.
       replaceWith('onboarding', 'timeout');
-    }, 3500);
+    }, Platform.OS === 'ios' ? 6500 : 3500);
     return () => {
       clearTimeout(fallback);
       if (!splashDeadlineReached.current) {
@@ -135,25 +177,40 @@ const Splashscreen = () => {
   }, [replaceWith]);
 
   return (
-    <SafeAreaView style={[styles.center, styles.container]}>
+    <View style={[styles.center, styles.container]}>
       <StatusBar hidden />
-      {!animationLoaded && (
+      {(Platform.OS === 'ios' ? showStaticIcon : !animationLoaded) && (
         <Image
-          source={require('@/assets/images/smallLogo.png')}
+          source={
+            Platform.OS === 'ios'
+              ? iosLaunchIcon
+              : require('@/assets/images/smallLogo.png')
+          }
           resizeMode="contain"
-          style={styles.fallbackLogo}
+          style={[
+            styles.fallbackLogo,
+            Platform.OS === 'ios' && styles.iosFallbackLogo,
+          ]}
         />
       )}
       <LottieView
+        ref={lottieRef}
         source={require('@/assets/lottie/ReeplaySplash.lottie')}
-        autoPlay
+        autoPlay={Platform.OS !== 'ios'}
         loop={false}
         speed={1}
         resizeMode="contain"
         style={styles.animation}
         onAnimationLoaded={() => {
           recordStartupStage('splash_animation_loaded');
+          animationLoadedRef.current = true;
           setAnimationLoaded(true);
+          if (
+            Platform.OS === 'ios' &&
+            Date.now() - getIOSLaunchIconVisibleAt() >= IOS_STATIC_ICON_MIN_MS
+          ) {
+            startIOSAnimation('loaded');
+          }
         }}
         onAnimationFinish={() => {
           recordStartupStage('splash_animation_finished');
@@ -164,7 +221,7 @@ const Splashscreen = () => {
           void handleNav();
         }}
       />
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -184,9 +241,15 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     width: '100%',
     height: '100%',
+    zIndex: 1,
   },
   fallbackLogo: {
     width: 140,
     height: 140,
+    zIndex: 2,
+  },
+  iosFallbackLogo: {
+    width: 260,
+    height: 260,
   },
 });

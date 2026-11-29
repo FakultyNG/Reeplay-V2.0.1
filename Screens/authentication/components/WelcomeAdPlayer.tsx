@@ -1,11 +1,15 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {StyleSheet, View} from 'react-native';
+import {Platform, StyleSheet, View} from 'react-native';
 import RNFS from 'react-native-fs';
 import {ViewType, type ReactVideoProps} from 'react-native-video';
 import {AppImage, AppVideo} from '@/components';
 import {IAdsData} from '@/types/api/content.types';
 import {trackHouseAd} from '@/api/analytics.api';
 import {getEligibleWelcomeAds} from '@/Utils/welcomeAds';
+import {
+  cacheWelcomeAdMedia,
+  getWelcomeAdCacheIdentity,
+} from '@/Utils/welcomeAdMediaCache';
 
 interface Props {
   ads: IAdsData[];
@@ -23,16 +27,7 @@ const bundledAuthVideo = require('@/assets/videos/AuthVideo.mp4');
 const emergencyFallbackVideo = require('@/assets/videos/getStartedVideo.mp4');
 const bundledAuthPoster = require('@/assets/images/AuthVideoPoster.jpg');
 
-const cacheIdentity = (ad: IAdsData) => {
-  // Playback tokens rotate whenever ads are fetched. The ad's updatedAt value
-  // changes only when its actual media changes, so it is a stable cache key.
-  const sourcePath = `${ad._id}:${ad.updatedAt || ad.createdAt}`;
-  let hash = 0;
-  for (let index = 0; index < sourcePath.length; index += 1) {
-    hash = (hash * 31 + sourcePath.charCodeAt(index)) % 2147483647;
-  }
-  return `${ad._id.replace(/[^a-zA-Z0-9_-]/g, '')}-${Math.abs(hash)}`;
-};
+const cacheIdentity = getWelcomeAdCacheIdentity;
 
 export default function WelcomeAdPlayer({ads, muted, paused, requestComplete}: Props) {
   const eligibleAds = useMemo(() => getEligibleWelcomeAds(ads), [ads]);
@@ -111,6 +106,14 @@ export default function WelcomeAdPlayer({ads, muted, paused, requestComplete}: P
       const destination = `${RNFS.CachesDirectoryPath}/reeplay-welcome-${identity}.mp4`;
       const temporary = `${destination}.part`;
       try {
+        if (Platform.OS === 'ios') {
+          const uri = await cacheWelcomeAdMedia(ad);
+          if (!uri) throw new Error('Auth ad cache preparation failed');
+          const value = {ad, uri};
+          prepared.current.set(ad._id, value);
+          return value;
+        }
+
         const destinationExists = await RNFS.exists(destination);
         const destinationIsUsable = destinationExists
           ? Number((await RNFS.stat(destination)).size) > 1024
@@ -184,7 +187,12 @@ export default function WelcomeAdPlayer({ads, muted, paused, requestComplete}: P
   }, [eligibleKey, setCurrent]);
 
   useEffect(() => {
-    if (!requestComplete || playableAds.length === 0) return;
+    if (
+      playableAds.length === 0 ||
+      (Platform.OS !== 'ios' && !requestComplete)
+    ) {
+      return;
+    }
     prepareAndActivateFromFallback(playableAds[0]);
   }, [playableAds, prepareAndActivateFromFallback, requestComplete]);
 

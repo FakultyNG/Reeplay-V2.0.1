@@ -6,7 +6,7 @@ import {
   StatusBar,
   StyleSheet,
 } from 'react-native';
-import React, { useEffect, useLayoutEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import {
   AppButton,
   AppText,
@@ -21,11 +21,11 @@ import fonts from '@/configs/fonts';
 import LinearGradient from 'react-native-linear-gradient';
 import { useAppDispatch, useAppSelector } from '@/Hooks/reduxHook';
 import { selectUser } from '@/store/slices/userSlice';
-import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/native';
 import routes from '@/navigation/routes';
 import { authGet, AUTH_MMKV_KEYS } from '@/Utils/authMmkv';
 import ReactNativeBiometrics, { BiometryTypes } from 'react-native-biometrics';
-import { randomAds } from '@/api/content.api';
+import {randomAds} from '@/api/content.api';
 import { selectAdsContent, setAdsContent } from '@/store/slices/adsSlice.slice';
 import { RootNav } from '@/navigation/AppNavigator';
 import { AuthParamsNavigator } from '@/navigation/AuthNavigation';
@@ -43,6 +43,10 @@ import {useGuestAccessStore} from '@/store/guestAccess.store';
 import {startGuestSession} from '@/Utils/guestAccess';
 import WelcomeAdPlayer from './components/WelcomeAdPlayer';
 import {recordStartupStage} from '@/Utils/startupDiagnostics';
+import {
+  hydrateCachedWelcomeAds,
+  preloadWelcomeAds,
+} from '@/Utils/welcomeAdBootstrap';
 
 export const HAS_SET_NEWPIN = AUTH_MMKV_KEYS.HAS_SET_NEWPIN;
 const HAS_LOCK_APP = AUTH_MMKV_KEYS.HAS_LOCK_APP;
@@ -65,6 +69,14 @@ const GetStartedScreen = ({ handleFunc, screen }: { handleFunc?: () => void, scr
     state => state.showAutomaticLoginRequired,
   );
   const [adRequestComplete, setAdRequestComplete] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== 'ios') return undefined;
+      StatusBar.setHidden(true, 'fade');
+      return () => StatusBar.setHidden(false, 'fade');
+    }, []),
+  );
 
   useEffect(() => {
     recordStartupStage('auth_screen_mounted');
@@ -106,6 +118,12 @@ const GetStartedScreen = ({ handleFunc, screen }: { handleFunc?: () => void, scr
     if (lockState) {
       setLock(JSON.parse(lockState));
       console.log(lockState)
+    }
+
+    if (Platform.OS === 'ios') {
+      hydrateCachedWelcomeAds();
+      void preloadWelcomeAds().finally(() => setAdRequestComplete(true));
+      return;
     }
 
     const cachedAds = contentGetJson<IAdsData[]>(CONTENT_MMKV_KEYS.WELCOME_ADS);

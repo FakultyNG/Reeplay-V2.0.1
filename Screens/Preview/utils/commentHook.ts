@@ -11,6 +11,7 @@ import { selectUser, selectUserProfilePic } from "@/store/slices/userSlice";
 import {IComment, ICommentData, IReply, IReplyData} from '@/types/api/comment.types';
 import {useState} from 'react';
 import {requireRegisteredUser} from '@/Utils/guestAccess';
+import {formatUserDisplayName} from '@/Utils/formatDisplayName';
 
 interface Props{
     text:string
@@ -58,7 +59,7 @@ export const useCommentHook = ({reply, resetFunc, handleFinalFunc, text, vodId, 
       authorPhotoURL: userProfilePic,
       author: {
         userDocumentId: user._id,
-        fullName: `${user.first_name} ${user.last_name}`,
+        fullName: formatUserDisplayName(user.first_name, user.last_name),
         photoURL:userProfilePic
       },
       loading: true,

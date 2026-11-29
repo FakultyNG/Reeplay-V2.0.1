@@ -24,6 +24,7 @@ import { hasUserDetails } from '../Splashscreen/Splashscreen';
 import AppModal from '@/components/AppModal';
 import VerificationModal from './components/VerificationModal';
 import {clearTokens} from '@/Utils/secureTokenStorage';
+import {formatDisplayName} from '@/Utils/formatDisplayName';
 
 const AppPIN = ({handleFunc}:{handleFunc?: () => void}) => {
   const { reset } = useNavigation<RootNav>();
@@ -146,7 +147,7 @@ const AppPIN = ({handleFunc}:{handleFunc?: () => void}) => {
         Welcome back
       </AppText>
       <AppText className="text-2xl text-white font-LEXEND_700 -mt-[5px]">
-        {user.first_name}
+        {formatDisplayName(user.first_name)}
       </AppText>
       {loading ? 
       <ActivityIndicator size={'small'} color={'#fff'} className='mr-auto' />

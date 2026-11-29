@@ -20,6 +20,7 @@ import fonts from '@/configs/fonts';
 import {formatLikesNumber} from '@/Utils/formatAmount';
 import {IReplyDetails} from '@/types/api/comment.types';
 import PreviewComments from '../PreviewComments';
+import {formatDisplayName} from '@/Utils/formatDisplayName';
 
 type Props = {
   commentCount: number;
@@ -107,7 +108,7 @@ const PreviewCommentPanel = ({
               {replyDetails && (
                 <View style={styles.replyBanner}>
                   <AppText numberOfLines={1} style={styles.replyText}>
-                    Replying to @{replyDetails.name}
+                    Replying to @{formatDisplayName(replyDetails.name)}
                   </AppText>
                   <TouchableOpacity
                     accessibilityRole="button"

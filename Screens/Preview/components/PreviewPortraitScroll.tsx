@@ -1,4 +1,4 @@
-import {Platform, ScrollView} from 'react-native';
+import {ScrollView} from 'react-native';
 import {ReactNode} from 'react';
 import {AppView} from '@/components';
 import Size from '@/Utils/useResponsiveSize';
@@ -19,32 +19,18 @@ const PreviewPortraitScroll = ({
   ratingPanel,
   detailsBody,
 }: Props) => {
-  if (Platform.OS === 'ios') {
-    return (
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={isComment && {paddingBottom: Size.hp(20)}}>
-        <AppView
-          style={isComment ? {height: Size.getHeight() - 100} : {flex: 1}}
-          className="relative mt-1">
-          {commentPanel}
-          <ScrollView
-            contentContainerStyle={{paddingBottom: 100, paddingTop: 2}}
-            showsVerticalScrollIndicator={false}>
-            {showingRating ? ratingPanel : detailsBody}
-          </ScrollView>
-        </AppView>
-      </ScrollView>
-    );
-  }
-
   return (
     <AppView
-      style={isComment ? {height: Size.hp(55)} : {flex: 1}}
+      style={isComment ? {height: Size.hp(55)} : {flex: 1, minHeight: 1}}
       className="relative mt-1">
       {commentPanel}
       <ScrollView
-        contentContainerStyle={{paddingBottom: Size.hp(20), paddingTop: 2}}
+        style={{flex: 1}}
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingBottom: Size.hp(20),
+          paddingTop: 2,
+        }}
         showsVerticalScrollIndicator={false}>
         {showingRating ? ratingPanel : detailsBody}
       </ScrollView>

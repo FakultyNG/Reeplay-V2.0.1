@@ -15,6 +15,7 @@ import {IComment, IReply, IReplyDetails} from '@/types/api/comment.types';
 import {formatLikesNumber} from '@/Utils/formatAmount';
 import {getTimeAgo} from '@/Utils/formatTime';
 import {requireRegisteredUser} from '@/Utils/guestAccess';
+import {formatDisplayName} from '@/Utils/formatDisplayName';
 
 interface Props {
   item: IComment;
@@ -158,7 +159,7 @@ const SingleCommentCard = ({item, isReply, setRepliesDetails}: SingleCommentCard
   const reply = () => {
     if (!requireRegisteredUser() || item.loading) return;
     setRepliesDetails({
-      name: item.author.fullName,
+      name: formatDisplayName(item.author.fullName),
       commentId:
         'parentCommentId' in item && item.parentCommentId
           ? item.parentCommentId
@@ -215,7 +216,7 @@ const SingleCommentCard = ({item, isReply, setRepliesDetails}: SingleCommentCard
       <View className="min-w-0 flex-1">
         <View className="flex-row items-center">
           <AppText numberOfLines={1} className="max-w-[65%] text-[13px] font-ROBOTO_700 text-white">
-            {item.author.fullName || 'Reeplay user'}
+            {formatDisplayName(item.author.fullName) || 'Reeplay user'}
           </AppText>
           <View className="mx-2 h-1 w-1 rounded-full bg-[#67676D]" />
           <AppText className="text-[11px] font-ROBOTO_400 text-grey_200">
@@ -225,7 +226,7 @@ const SingleCommentCard = ({item, isReply, setRepliesDetails}: SingleCommentCard
 
         {'parentCommentAuthor' in item && item.parentCommentAuthor?.fullName ? (
           <AppText className="mt-1 text-[11px] text-grey_200">
-            Replying to @{item.parentCommentAuthor.fullName}
+            Replying to @{formatDisplayName(item.parentCommentAuthor.fullName)}
           </AppText>
         ) : null}
 

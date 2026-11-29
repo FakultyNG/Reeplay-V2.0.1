@@ -33,6 +33,7 @@ import fonts from '@/configs/fonts';
 import appVersion from '@/version.json';
 import AppModal from '@/components/AppModal';
 import {RootNav} from '@/navigation/AppNavigator';
+import {formatUserDisplayName} from '@/Utils/formatDisplayName';
 import {authGet, authMultiRemove, AUTH_MMKV_KEYS} from '@/Utils/authMmkv';
 import {HAS_SKIPPED} from '../authentication/components/AuthFormComponent';
 import {hasUserDetails} from '../Splashscreen/Splashscreen';
@@ -173,10 +174,10 @@ const MenuScreen = () => {
     handleValidImg();
   }, [getWatchList, getSkippedState, handleValidImg, user?._id]);
 
-  const displayName = [user?.first_name, user?.last_name]
-    .filter(Boolean)
-    .join(' ')
-    .trim();
+  const displayName = formatUserDisplayName(
+    user?.first_name,
+    user?.last_name,
+  );
 
   return (
     <>

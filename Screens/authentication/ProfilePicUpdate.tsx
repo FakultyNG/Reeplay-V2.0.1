@@ -14,6 +14,7 @@ import { formatDate } from '@/Utils/formatTime'
 import { getProfileDetails, updateProfileDetails, uploadProfile } from '@/api/profile.api'
 import { pickSingleImage } from '@/Utils/MediaPicker'
 import EditIcon from '@/assets/icons/edit-profile.svg'
+import {formatUserDisplayName} from '@/Utils/formatDisplayName'
 
 interface ImageUploadProps{
     uri:string,
@@ -129,7 +130,7 @@ const ProfilePicUpdate = () => {
                     </TouchableOpacity>
                 </View>
 
-                <Text className='text-white text-xl font-MANROPE_700 text-center mt-2'>{first_name} {last_name}</Text>
+                <Text className='text-white text-xl font-MANROPE_700 text-center mt-2'>{formatUserDisplayName(first_name, last_name)}</Text>
                 <Text className='text-sm text-[#8C8B8B] font-MANROPE_400 text-center'> Joined {formatDate(createdAt)}</Text>
             </View>
     

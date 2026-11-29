@@ -16,7 +16,7 @@ describe('player labels', () => {
       ),
     ).toEqual({
       title: 'City Stories',
-      secondary: 'Season 1, Episode 5 · The Long Road',
+      secondary: 'S1, Ep 5 · The Long Road',
     });
   });
 

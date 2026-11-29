@@ -42,6 +42,7 @@ import { formatDate } from '@/Utils/formatTime';
 import FastImage from 'react-native-fast-image';
 import {checkImageUrlValidity} from '@/Utils/ValidateImageUrl';
 import {RootNav} from '@/navigation/AppNavigator';
+import {formatUserDisplayName} from '@/Utils/formatDisplayName';
 import {MenuNavigatorParams} from '@/navigation/AppStack';
 import ToastNotification from '@/components/ToastNotifications';
 
@@ -124,10 +125,10 @@ const AccountScreen = () => {
     handleValidImg();
   }, [handleValidImg, isFocused]);
 
-  const displayName = [user.first_name, user.last_name]
-    .filter(Boolean)
-    .join(' ')
-    .trim();
+  const displayName = formatUserDisplayName(
+    user.first_name,
+    user.last_name,
+  );
 
 
   return (

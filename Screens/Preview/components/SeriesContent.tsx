@@ -37,14 +37,21 @@ const SeriesContent = ({vod, accessStatus, setFullscreenContent, makeFullscreen}
       const [hasMore, setHasMore] = useState<boolean>(true);
       const [loading, setLoading] = useState<boolean>(false);
       const [expandedSeasons, setExpandedSeasons] = useState<Set<string>>(new Set());
+      const [loadError, setLoadError] = useState('');
 
       const handleGetSeasons = useCallback(async (requestedPage?: number, replace = false) => {
       try {
         setLoading(true);
+        setLoadError('');
         const res = await fetchSeasonsForSeries({_id:vod._id, pagination:{page: requestedPage ?? 1, limit: SERIES_PAGE_SIZE}});
         if (res.ok && res.data) {
           const data = normalizeSeriesSeasons(res.data.data);
           setHasMore(data.length === SERIES_PAGE_SIZE);
+
+          if (replace && data[0]?._id) {
+            // An open first season makes loaded episodes immediately visible.
+            setExpandedSeasons(new Set([data[0]._id]));
+          }
 
           setSeasons(prev =>{
             const current = replace ? [] : prev;
@@ -57,11 +64,16 @@ const SeriesContent = ({vod, accessStatus, setFullscreenContent, makeFullscreen}
           })
           if (requestedPage) setPage(requestedPage);
         } else {
-          ToastNotification('error', `${res.data?.message}`);
+          const message = res.data?.message || 'Unable to load seasons.';
+          setLoadError(message);
+          ToastNotification('error', message);
           setHasMore(false);
         }
       } catch (error) {
-        ToastNotification('error',`${error}`);
+        const message =
+          error instanceof Error ? error.message : 'Unable to load seasons.';
+        setLoadError(message);
+        ToastNotification('error', message);
         setHasMore(false);
       } finally {
         setLoading(false);
@@ -109,6 +121,8 @@ const SeriesContent = ({vod, accessStatus, setFullscreenContent, makeFullscreen}
     useEffect(() =>{
       setPage(1);
       setHasMore(true);
+      setSeasons([]);
+      setExpandedSeasons(new Set());
       handleGetSeasons(1, true);
     }, [vod._id, accessStatus, handleGetSeasons]);
   return (
@@ -119,6 +133,30 @@ const SeriesContent = ({vod, accessStatus, setFullscreenContent, makeFullscreen}
       </AppText>
 
       <AppView className="mt-4 gap-y-3">
+        {!loading && loadError && sections.length === 0 ? (
+          <View className="items-center rounded-2xl border border-white/10 bg-white/[0.035] px-5 py-7">
+            <AppText className="text-center font-ROBOTO_500 text-white text-[14px]">
+              Episodes couldn’t load
+            </AppText>
+            <AppText className="mt-2 text-center font-ROBOTO_400 text-white/55 text-[12px]">
+              Check your connection and try again.
+            </AppText>
+            <TouchableOpacity
+              onPress={() => handleGetSeasons(1, true)}
+              className="mt-4 rounded-full bg-red px-5 py-2.5">
+              <AppText className="font-ROBOTO_700 text-white text-[12px]">Retry</AppText>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
+        {!loading && !loadError && sections.length === 0 ? (
+          <View className="items-center rounded-2xl border border-white/10 bg-white/[0.035] px-5 py-7">
+            <AppText className="text-center font-ROBOTO_500 text-white text-[14px]">
+              No episodes available yet
+            </AppText>
+          </View>
+        ) : null}
+
         {sections.map(section => {
           const isExpanded = expandedSeasons.has(section.seasonId);
           return (
@@ -152,6 +190,11 @@ const SeriesContent = ({vod, accessStatus, setFullscreenContent, makeFullscreen}
 
               {isExpanded ? (
                 <View className="gap-y-3 border-t border-white/[0.07] p-3">
+                  {section.data.length === 0 ? (
+                    <AppText className="py-5 text-center font-ROBOTO_400 text-white/55 text-[12px]">
+                      No episodes have been added to this season yet.
+                    </AppText>
+                  ) : null}
                   {section.data.map(series => (
                     <SeriesView
                       key={series._id}

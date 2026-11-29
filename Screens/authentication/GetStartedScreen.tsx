@@ -47,6 +47,7 @@ import {
   hydrateCachedWelcomeAds,
   preloadWelcomeAds,
 } from '@/Utils/welcomeAdBootstrap';
+import {formatDisplayName} from '@/Utils/formatDisplayName';
 
 export const HAS_SET_NEWPIN = AUTH_MMKV_KEYS.HAS_SET_NEWPIN;
 const HAS_LOCK_APP = AUTH_MMKV_KEYS.HAS_LOCK_APP;
@@ -269,7 +270,7 @@ const GetStartedScreen = ({ handleFunc, screen }: { handleFunc?: () => void, scr
             <AppText
               style={Platform.OS === 'ios' && { marginTop: -3 }}
               className="capitalize text-[24px] -mt-[8px] text-white font-LEXEND_700">
-              {user.first_name}
+              {formatDisplayName(user.first_name)}
             </AppText>
             <AppText className="text-base -mt-[2px] text-white font-MANROPE_400">
               Login to continue

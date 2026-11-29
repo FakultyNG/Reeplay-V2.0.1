@@ -656,7 +656,14 @@ function App(): React.JSX.Element {
       <SocketContextProvider>
       <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#000' }}>
         <SafeAreaProvider style={{flex:1}}>
-        <StatusBar barStyle="light-content" />
+        <StatusBar
+          barStyle="light-content"
+          hidden={
+            Platform.OS === 'ios' &&
+            currentRouteName === routes.GET_STARTED_SCREEN
+          }
+          animated={false}
+        />
         <NavigationContainer
           ref={navigationRef}
           theme={navTheme}

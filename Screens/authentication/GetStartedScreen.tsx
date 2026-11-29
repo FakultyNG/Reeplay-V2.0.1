@@ -73,8 +73,12 @@ const GetStartedScreen = ({ handleFunc, screen }: { handleFunc?: () => void, scr
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== 'ios') return undefined;
-      StatusBar.setHidden(true, 'fade');
-      return () => StatusBar.setHidden(false, 'fade');
+      // Keep the welcome-ad route at the top of React Native's status-bar
+      // stack. Imperative setHidden calls are overwritten by the root
+      // StatusBar during navigation updates on modern iOS, which allowed the
+      // clock/battery and the "Back to TestFlight" breadcrumb to reappear.
+      const entry = StatusBar.pushStackEntry({hidden: true, animated: false});
+      return () => StatusBar.popStackEntry(entry);
     }, []),
   );
 

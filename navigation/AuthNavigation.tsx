@@ -1,18 +1,13 @@
 import React, {useEffect} from 'react';
 import {createNativeStackNavigator, NativeStackNavigationProp} from '@react-navigation/native-stack';
 import routes from './routes';
-import Splashscreen from '@/Screens/Splashscreen/Splashscreen';
-import OnboardingScreen from '@/Screens/authentication/OnboardingScreen';
 import GetStartedScreen from '@/Screens/authentication/GetStartedScreen';
 import LoginScreen from '@/Screens/authentication/LoginScreen';
 import SignUpScreen from '@/Screens/authentication/SignUpScreen';
 import ResetPassword from '@/Screens/authentication/ResetPassword';
-import TermScreen from '@/Screens/support/TermScreen';
-import PrivacyScreen from '@/Screens/support/PrivacyScreen';
 import VerificationScreen from '@/Screens/authentication/VerificationScreen';
 import CreatePIN from '@/Screens/authentication/CreatePIN';
 import SetNewPIN from '@/Screens/authentication/SetNewPIN';
-import InterestScreen from '@/Screens/authentication/InterestScreen';
 import AppPIN from '@/Screens/authentication/AppPIN';
 import ProfilePicUpdate from '@/Screens/authentication/ProfilePicUpdate';
 import {recordStartupStage} from '@/Utils/startupDiagnostics';
@@ -55,6 +50,10 @@ const AuthNavigation = () => {
       <Auth.Screen
         name={routes.GET_STARTED_SCREEN}
         component={GetStartedScreen}
+        options={{
+          autoHideHomeIndicator: true,
+          gestureEnabled: false,
+        }}
       />
       <Auth.Screen name={routes.LOGIN_SCREEN} component={LoginScreen} />
       <Auth.Screen name={routes.SIGNUP_SCREEN} component={SignUpScreen} />

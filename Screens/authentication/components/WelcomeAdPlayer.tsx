@@ -269,7 +269,9 @@ export default function WelcomeAdPlayer({ads, muted, paused, requestComplete}: P
         muted={muted}
         paused={paused}
         controls={false}
-        viewType={ViewType.TEXTURE}
+        {...(Platform.OS === 'android'
+          ? {viewType: ViewType.TEXTURE, useTextureView: true}
+          : null)}
         repeat={!current || playableAds.length === 1}
         hideShutterView
         shutterColor="transparent"

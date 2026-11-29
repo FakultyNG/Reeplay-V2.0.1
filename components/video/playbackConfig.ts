@@ -91,7 +91,11 @@ export function getBufferConfigForMode(mode: PlaybackMode): BufferConfig {
 
 /** iOS AVPlayer preferred forward buffer (seconds). */
 export function getPreferredForwardBufferDuration(mode: PlaybackMode): number {
-  return mode === 'live' ? 3 : 12;
+  if (mode === 'live') return 3;
+  // A long AVPlayer forward-buffer target delays the first frame noticeably
+  // on slower connections. Four seconds retains rebuffer protection while
+  // allowing iOS VOD/trailers to start promptly. Keep Android unchanged.
+  return Platform.OS === 'ios' ? 4 : 12;
 }
 
 /**
@@ -188,8 +192,11 @@ export function resolvePlaybackSource(
   }
 
   return {
-    uri: convertToProxyURL(uri),
-    shouldCache: true,
+    // react-native-video-cache's local proxy is useful for ExoPlayer, but on
+    // iOS it can interfere with AVPlayer range requests and video-track
+    // readiness. AVPlayer already handles HTTP caching and adaptive loading.
+    uri: Platform.OS === 'ios' ? uri : convertToProxyURL(uri),
+    shouldCache: Platform.OS === 'android',
     bufferConfig: getVodBufferConfig(),
     minLoadRetryCount: 5,
   };

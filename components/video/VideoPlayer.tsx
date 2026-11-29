@@ -20,6 +20,7 @@ import Video, {
 import {
   ImageSourcePropType,
   ImageURISource,
+  Platform,
   StyleProp,
   StyleSheet,
   Text,
@@ -178,6 +179,8 @@ export const RenderVideo = forwardRef<VideoInternalRef, RenderVideoProps>(
   const [isBuffering, setIsBuffering] = useState(false);
   const [isReadyForDisplay, setIsReadyForDisplay] = useState(false);
   const [isAdPlaying, setIsAdPlaying] = useState(false);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const session = useCastSession();
   const remoteClient = useRemoteMediaClient();
   const isCasting = !!session && !!remoteClient;
@@ -187,7 +190,7 @@ export const RenderVideo = forwardRef<VideoInternalRef, RenderVideoProps>(
   const maxBitRate =
     props.maxBitRateOverride ?? maxBitRateForQuality(videoQuality);
   const showLoadingOverlay =
-    !isAdPlaying && (!isReadyForDisplay || isBuffering);
+    !isAdPlaying && !playbackError && (!isReadyForDisplay || isBuffering);
   const subtitlesEnabled = shouldLoadSubtitles(props.playbackRole, props.type);
 
   const posterUri = (() => {
@@ -473,6 +476,15 @@ export const RenderVideo = forwardRef<VideoInternalRef, RenderVideoProps>(
       }
 
       currentTimeRef.current = e.currentTime;
+      // AVPlayer can advance playback before emitting onReadyForDisplay on
+      // some remote MP4/HLS variants. Once content time advances, a real
+      // frame pipeline exists and the poster/loading overlay must not remain
+      // over audible playback.
+      if (Platform.OS === 'ios' && e.currentTime > 0) {
+        setIsReadyForDisplay(true);
+        setIsBuffering(false);
+        setPlaybackError(null);
+      }
       props.onProgress?.(e);
       // Captions must update even before content duration is known.
       applyActiveCue(e.currentTime);
@@ -752,6 +764,7 @@ export const RenderVideo = forwardRef<VideoInternalRef, RenderVideoProps>(
   const handleReadyForDisplay = useCallback(() => {
     setIsReadyForDisplay(true);
     setIsBuffering(false);
+    setPlaybackError(null);
     if (!isAdPlayingRef.current && !playbackReadyReportedRef.current) {
       playbackReadyReportedRef.current = true;
       queueAnalyticsEvent({
@@ -913,6 +926,9 @@ if(isSaveProgress) {
   const handlePlaybackError = useCallback(
     (error: Parameters<NonNullable<VideoPlayerProps['onError']>>[0]) => {
       setIsBuffering(false);
+      setPlaybackError(
+        'This video could not start. Check your connection and try again.',
+      );
       console.error('[VideoPlayer] playback failed', {
         contentId: props.contentData._id,
         source: typeof source?.uri === 'string' ? source.uri : '',
@@ -942,6 +958,16 @@ if(isSaveProgress) {
     reportAnalyticsProgress.flush?.();
     void flushAnalyticsEvents();
   }, [reportAnalyticsProgress]);
+
+  const retryPlayback = useCallback(() => {
+    playbackRequestedAtRef.current = Date.now();
+    playbackReadyReportedRef.current = false;
+    setPlaybackError(null);
+    setIsReadyForDisplay(false);
+    setIsBuffering(true);
+    setIsPlaying(true);
+    setReloadKey(value => value + 1);
+  }, []);
 
   /* ---------------- IMPERATIVE ---------------- */
   // If you want, you can still use useImperativeHandle inside parent
@@ -1050,6 +1076,7 @@ useEffect(() =>{
     bufferStartedAtRef.current = null;
     setIsReadyForDisplay(false);
     setIsBuffering(true);
+    setPlaybackError(null);
     durationRef.current = 0;
     contentDurationRef.current = 0;
     progressRef.current = 0;
@@ -1063,10 +1090,28 @@ useEffect(() =>{
     // the completed subtitle request back to an invisible "Off" state.
   }, [typeof source?.uri === 'string' ? source.uri : source?.uri]);
 
+  useEffect(() => {
+    if (isReadyForDisplay || playbackError || isAdPlaying || !source?.uri) {
+      return;
+    }
+
+    const timeout = setTimeout(() => {
+      if (currentTimeRef.current <= 0 && !isAdPlayingRef.current) {
+        setIsBuffering(false);
+        setPlaybackError(
+          'Playback is taking longer than expected. Check your connection and retry.',
+        );
+      }
+    }, 25000);
+
+    return () => clearTimeout(timeout);
+  }, [isAdPlaying, isReadyForDisplay, playbackError, reloadKey, source?.uri]);
+
   /* ---------------- RENDER ---------------- */
   return (
     <View style={{flex: 1}}>
       <Video
+        key={reloadKey}
         ref={videoRef}
         source={{
           ...source,
@@ -1096,9 +1141,12 @@ useEffect(() =>{
         paused={paused || !isPlaying}
         muted={isMuted}
         resizeMode={resizeMode}
-        // SurfaceView draws above RN views on Android and hides caption overlays.
-        useTextureView
-        viewType={ViewType.TEXTURE}
+        // TextureView is required for Android overlays/captions. Passing the
+        // Android surface selection to iOS can leave AVPlayer audio running
+        // without a visible video layer, so iOS uses its native default view.
+        {...(Platform.OS === 'android'
+          ? {useTextureView: true, viewType: ViewType.TEXTURE}
+          : null)}
         poster={
           posterUri
             ? {source: {uri: posterUri}, resizeMode: 'cover'}
@@ -1146,6 +1194,19 @@ useEffect(() =>{
           />
         </View>
       )}
+
+      {!isAdPlaying && playbackError ? (
+        <View style={styles.playbackError}>
+          <Text style={styles.playbackErrorText}>{playbackError}</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Retry video playback"
+            onPress={retryPlayback}
+            style={styles.retryButton}>
+            <Text style={styles.retryButtonText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       {!isAdPlaying && (
         <View style={styles.chromeLayer} pointerEvents="box-none">
@@ -1213,6 +1274,36 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 5,
+  },
+  playbackError: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+    backgroundColor: 'rgba(0,0,0,0.82)',
+    zIndex: 30,
+  },
+  playbackErrorText: {
+    maxWidth: 420,
+    color: '#FFFFFF',
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  retryButton: {
+    marginTop: 16,
+    minWidth: 96,
+    minHeight: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 21,
+    backgroundColor: '#EE2726',
+    paddingHorizontal: 22,
+  },
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
   },
   chromeLayer: {
     ...StyleSheet.absoluteFillObject,

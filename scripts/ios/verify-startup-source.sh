@@ -18,11 +18,34 @@ grep -Fq 'var window: UIWindow?' ios/Reeplay/AppDelegate.swift
 grep -Fq 'UIApplicationSceneManifest' ios/Reeplay/Info.plist
 grep -Fq 'UISceneDelegateClassName' ios/Reeplay/Info.plist
 grep -Fq 'SceneDelegate.swift in Sources' ios/Reeplay.xcodeproj/project.pbxproj
+grep -Fq 'import FirebaseCore' ios/Reeplay/AppDelegate.swift
+grep -Fq 'FirebaseApp.app() == nil' ios/Reeplay/AppDelegate.swift
+grep -Fq 'FirebaseApp.configure()' ios/Reeplay/AppDelegate.swift
 
 node <<'NODE'
 const fs = require('fs');
 
 const scene = fs.readFileSync('ios/Reeplay/SceneDelegate.swift', 'utf8');
+const appDelegate = fs.readFileSync('ios/Reeplay/AppDelegate.swift', 'utf8');
+const xcodeProject = fs.readFileSync('ios/Reeplay.xcodeproj/project.pbxproj', 'utf8');
+
+const firebaseGuard = appDelegate.indexOf('FirebaseApp.app() == nil');
+const firebaseConfigure = appDelegate.indexOf('FirebaseApp.configure()');
+const castConfigure = appDelegate.indexOf('GCKCastContext.setSharedInstanceWith(castOptions)');
+if (firebaseGuard < 0 || firebaseConfigure < firebaseGuard) {
+  throw new Error('Firebase default app is not configured behind its duplicate-initialization guard');
+}
+if (castConfigure >= 0 && firebaseConfigure >= castConfigure) {
+  throw new Error('Firebase must be configured before optional Google Cast startup');
+}
+
+const resourcesSection = xcodeProject.match(
+  /\/\* Begin PBXResourcesBuildPhase section \*\/([\s\S]*?)\/\* End PBXResourcesBuildPhase section \*\//,
+);
+if (!resourcesSection?.[1].includes('GoogleService-Info.plist in Resources')) {
+  throw new Error('GoogleService-Info.plist is not in the app target Resources phase');
+}
+
 const positions = [
   ['dependency provider', scene.indexOf('dependencyProvider = RCTAppDependencyProvider()')],
   ['factory retention', scene.indexOf('reactNativeFactory = factory')],

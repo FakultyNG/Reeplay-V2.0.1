@@ -58,6 +58,9 @@ xcodebuild \
 APP_PATH="$(find "$DERIVED_DATA/Build/Products" -type d -path '*Release-iphonesimulator/Reeplay.app' -print | head -n 1)"
 test -n "$APP_PATH"
 test -f "$APP_PATH/main.jsbundle"
+test -f "$APP_PATH/GoogleService-Info.plist"
+FIREBASE_BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' "$APP_PATH/GoogleService-Info.plist")"
+test "$FIREBASE_BUNDLE_ID" = "com.reeplayv2"
 
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b
@@ -72,6 +75,16 @@ COLD_PID="$(printf '%s\n' "$COLD_LAUNCH_OUTPUT" | awk '{print $NF}')"
 sleep 10
 kill -0 "$COLD_PID"
 xcrun simctl io "$UDID" screenshot "$ARTIFACT_DIR/cold-launch.png"
+xcrun simctl spawn "$UDID" log show --style compact --last 2m --predicate 'process == "Reeplay"' > "$ARTIFACT_DIR/cold-Reeplay.log" || true
+if grep -Eiq 'No Firebase App.*\[DEFAULT\]|runtime not ready|Unhandled JS Exception' "$ARTIFACT_DIR/cold-Reeplay.log"; then
+  echo "Release cold launch reported an unhandled JavaScript/Firebase startup failure" >&2
+  exit 1
+fi
+if ! grep -Fq '[startup] navigation_ready' "$ARTIFACT_DIR/cold-Reeplay.log"; then
+  echo "React Native did not report a navigation-ready cold launch" >&2
+  exit 1
+fi
+python3 scripts/ios/assert-screenshot-visible.py "$ARTIFACT_DIR/cold-launch.png"
 
 # Exercise URL forwarding and a second (warm-path) launch.
 xcrun simctl openurl "$UDID" 'reeplay://startup-smoke-test'
@@ -85,5 +98,14 @@ sleep 5
 kill -0 "$WARM_PID"
 xcrun simctl io "$UDID" screenshot "$ARTIFACT_DIR/warm-launch.png"
 xcrun simctl spawn "$UDID" log show --style compact --last 3m --predicate 'process == "Reeplay"' > "$ARTIFACT_DIR/Reeplay.log" || true
+if grep -Eiq 'No Firebase App.*\[DEFAULT\]|runtime not ready|Unhandled JS Exception' "$ARTIFACT_DIR/Reeplay.log"; then
+  echo "Release warm launch reported an unhandled JavaScript/Firebase startup failure" >&2
+  exit 1
+fi
+if ! grep -Fq '[startup] navigation_ready' "$ARTIFACT_DIR/Reeplay.log"; then
+  echo "React Native did not report a navigation-ready warm launch" >&2
+  exit 1
+fi
+python3 scripts/ios/assert-screenshot-visible.py "$ARTIFACT_DIR/warm-launch.png"
 
 echo "Release simulator launch smoke test passed"

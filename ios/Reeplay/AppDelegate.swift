@@ -1,4 +1,5 @@
 import UIKit
+import FirebaseCore
 #if canImport(GoogleCast) && os(iOS)
 import GoogleCast
 #endif
@@ -14,6 +15,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
+    // RNFirebase's native modules expect the default app to exist before the
+    // SceneDelegate starts React Native and evaluates the JavaScript bundle.
+    if FirebaseApp.app() == nil {
+      FirebaseApp.configure()
+    }
+
 #if canImport(GoogleCast) && os(iOS)
     let discoveryCriteria = GCKDiscoveryCriteria(
       applicationID: kGCKDefaultMediaReceiverApplicationID

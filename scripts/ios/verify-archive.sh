@@ -21,19 +21,24 @@ APP_PATH="$(find "$EXTRACT_DIR/Payload" -maxdepth 1 -type d -name '*.app' -print
 test -n "$APP_PATH"
 
 INFO_PLIST="$APP_PATH/Info.plist"
+FIREBASE_PLIST="$APP_PATH/GoogleService-Info.plist"
 test -f "$INFO_PLIST"
 test -f "$APP_PATH/main.jsbundle"
+test -f "$FIREBASE_PLIST"
 
 BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO_PLIST")"
 SCENE_DELEGATE="$(/usr/libexec/PlistBuddy -c 'Print :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName' "$INFO_PLIST")"
+FIREBASE_BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' "$FIREBASE_PLIST")"
 
 test "$BUNDLE_ID" = "com.reeplayv2"
 test "$SCENE_DELEGATE" = "Reeplay.SceneDelegate"
+test "$FIREBASE_BUNDLE_ID" = "com.reeplayv2"
 
 {
   echo "commit=$(git -C "$ROOT_DIR" rev-parse HEAD)"
   echo "ipa_path=$IPA_PATH"
   echo "bundle_id=$BUNDLE_ID"
+  echo "firebase_bundle_id=$FIREBASE_BUNDLE_ID"
   echo "scene_delegate=$SCENE_DELEGATE"
   echo "main_jsbundle_bytes=$(stat -f%z "$APP_PATH/main.jsbundle")"
 } | tee "$REPORT_FILE"

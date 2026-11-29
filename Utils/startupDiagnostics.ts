@@ -17,6 +17,12 @@ const normalizeError = (value: unknown): Error => {
  */
 export const recordStartupStage = (stage: string) => {
   try {
+    console.info(`[startup] ${stage}`);
+  } catch {
+    // Console forwarding is optional in release builds.
+  }
+
+  try {
     crashlytics().log(`[startup] ${stage}`);
   } catch {
     // Crash reporting must never be a prerequisite for rendering the app.

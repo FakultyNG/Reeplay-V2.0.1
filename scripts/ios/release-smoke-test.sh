@@ -5,10 +5,15 @@ ROOT_DIR="${CM_BUILD_DIR:?CM_BUILD_DIR is required}"
 DERIVED_DATA="$ROOT_DIR/build/ios/smoke-derived-data"
 ARTIFACT_DIR="$ROOT_DIR/build/ios/smoke-test"
 UDID=""
+COLD_LOG_PID=""
 
 mkdir -p "$ARTIFACT_DIR"
 
 cleanup() {
+  if [[ -n "$COLD_LOG_PID" ]]; then
+    kill "$COLD_LOG_PID" >/dev/null 2>&1 || true
+    wait "$COLD_LOG_PID" 2>/dev/null || true
+  fi
   if [[ -n "$UDID" ]]; then
     xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
   fi
@@ -68,16 +73,28 @@ xcrun simctl install "$UDID" "$APP_PATH"
 
 capture_cold_checkpoint() {
   local elapsed="$1"
+  local require_visible="${2:-false}"
   local screenshot="$ARTIFACT_DIR/cold-launch-${elapsed}s.png"
   local runtime_log="$ARTIFACT_DIR/cold-Reeplay-${elapsed}s.log"
 
   kill -0 "$COLD_PID"
   xcrun simctl io "$UDID" screenshot "$screenshot"
-  xcrun simctl spawn "$UDID" log show \
-    --style compact \
-    --last 3m \
-    --predicate 'process == "Reeplay"' > "$runtime_log" || true
-  python3 scripts/ios/assert-screenshot-visible.py "$screenshot"
+  cp "$ARTIFACT_DIR/cold-Reeplay.log" "$runtime_log"
+
+  # The two early frames are diagnostic checkpoints. A release build can still
+  # be presenting its native black launch view while Hermes loads, so only the
+  # settled checkpoints should be required to contain rendered app content.
+  if [[ "$require_visible" == "true" ]]; then
+    python3 scripts/ios/assert-screenshot-visible.py "$screenshot"
+  fi
+}
+
+stop_cold_log_stream() {
+  if [[ -n "${COLD_LOG_PID:-}" ]]; then
+    kill "$COLD_LOG_PID" >/dev/null 2>&1 || true
+    wait "$COLD_LOG_PID" 2>/dev/null || true
+    COLD_LOG_PID=""
+  fi
 }
 
 assert_marker() {
@@ -91,6 +108,11 @@ assert_marker() {
 # Cold launch: native startup, Google Cast initialization, Hermes bundle load,
 # and the first destination render must all complete without termination.
 xcrun simctl spawn "$UDID" log erase --all >/dev/null 2>&1 || true
+xcrun simctl spawn "$UDID" log stream \
+  --style compact \
+  --level debug \
+  --predicate 'process == "Reeplay"' > "$ARTIFACT_DIR/cold-Reeplay.log" 2>&1 &
+COLD_LOG_PID=$!
 COLD_LAUNCH_OUTPUT="$(xcrun simctl launch --terminate-running-process "$UDID" com.reeplayv2)"
 printf '%s\n' "$COLD_LAUNCH_OUTPUT" | tee "$ARTIFACT_DIR/cold-launch.txt"
 COLD_PID="$(printf '%s\n' "$COLD_LAUNCH_OUTPUT" | awk '{print $NF}')"
@@ -100,11 +122,16 @@ capture_cold_checkpoint 2
 sleep 3
 capture_cold_checkpoint 5
 sleep 5
-capture_cold_checkpoint 10
+capture_cold_checkpoint 10 true
 sleep 5
-capture_cold_checkpoint 15
+capture_cold_checkpoint 15 true
+stop_cold_log_stream
+xcrun simctl spawn "$UDID" log show \
+  --style compact \
+  --last 3m \
+  --predicate 'process == "Reeplay"' > "$ARTIFACT_DIR/cold-Reeplay.log" || true
+cp "$ARTIFACT_DIR/cold-Reeplay.log" "$ARTIFACT_DIR/cold-Reeplay-15s.log"
 cp "$ARTIFACT_DIR/cold-launch-10s.png" "$ARTIFACT_DIR/cold-launch.png"
-cp "$ARTIFACT_DIR/cold-Reeplay-15s.log" "$ARTIFACT_DIR/cold-Reeplay.log"
 
 if ! grep -Fq '[startup] startup_gate_unmounted' "$ARTIFACT_DIR/cold-Reeplay.log"; then
   echo 'App.tsx StartupScreen remained visible at 15 seconds' | tee "$ARTIFACT_DIR/startup-stage-at-15s.txt"

@@ -204,20 +204,13 @@ const UpcomingScreen = ({
                     </View>
                   )}
                 </View>
-                <AppText style={styles.subtitle}>
-                  Preview upcoming releases and add reminders for the titles you don’t want to miss.
-                </AppText>
               </View>
 
-              <View style={styles.sectionHeader}>
-                <AppText style={styles.sectionTitle}>Upcoming releases</AppText>
-                <AppText style={styles.sectionMeta}>Earliest first</AppText>
-              </View>
               {isLoading || upcomingEvents.length === 0 ? (
                 <LiveEmptyState
                   loading={isLoading}
                   icon={<FUpcomingIcon width={36} height={36} />}
-                  title="Nothing coming soon"
+                  title=""
                   message="New titles and events will show up here when they are scheduled. Check back later."
                 />
               ) : (
@@ -261,14 +254,10 @@ const UpcomingScreen = ({
 export default UpcomingScreen;
 
 const styles = StyleSheet.create({
-  header: {paddingHorizontal: 20, paddingTop: 18},
+  header: {paddingHorizontal: 20, paddingTop: 32, paddingBottom: 18},
   eyebrow: {color: '#FF4B4F', fontFamily: 'MANROPE_700', fontSize: 10, letterSpacing: 1.4},
   titleRow: {flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 5},
   title: {color: '#FFFFFF', fontFamily: 'LEXEND_700', fontSize: 27},
   countPill: {minWidth: 26, height: 26, borderRadius: 13, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: '#26282F'},
   countText: {color: '#D9DBDF', fontFamily: 'MANROPE_700', fontSize: 11},
-  subtitle: {color: '#8E929C', fontFamily: 'MANROPE_400', fontSize: 13, lineHeight: 19, marginTop: 8},
-  sectionHeader: {paddingHorizontal: 20, marginTop: 27, marginBottom: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'},
-  sectionTitle: {color: '#F3F3F4', fontFamily: 'MANROPE_700', fontSize: 15},
-  sectionMeta: {color: '#777B85', fontFamily: 'MANROPE_500', fontSize: 11},
 });

@@ -19,6 +19,7 @@ type Props = {
   labelStyle?: StyleProp<TextStyle>;
   isReeplayOriginal?: boolean;
   iconOnly?: boolean;
+  iconSize?: number;
 };
 
 const BADGE_CONFIG = {
@@ -69,6 +70,7 @@ const ContentAccessBadge = ({
   labelStyle,
   isReeplayOriginal = false,
   iconOnly = false,
+  iconSize,
 }: Props) => {
   const normalizedType = isReeplayOriginal ? 'original' : contentType?.trim().toLowerCase();
   const config = BADGE_CONFIG[normalizedType as keyof typeof BADGE_CONFIG];
@@ -76,7 +78,7 @@ const ContentAccessBadge = ({
   if (!config) return null;
 
   const regular = size === 'regular';
-  const iconSize = iconOnly ? 20 : regular ? 18 : 15;
+  const resolvedIconSize = iconSize ?? (iconOnly ? 20 : regular ? 18 : 15);
 
   return (
     <View
@@ -84,9 +86,9 @@ const ContentAccessBadge = ({
       accessibilityLabel={`${config.label} content`}
       style={[styles.container, regular && styles.regularContainer, style]}>
       {config.icon === 'verified' ? (
-        <VerifiedIcon color={config.color} size={iconSize} />
+        <VerifiedIcon color={config.color} size={resolvedIconSize} />
       ) : (
-        <UnlockedIcon color={config.color} size={iconSize} />
+        <UnlockedIcon color={config.color} size={resolvedIconSize} />
       )}
       {!iconOnly && <AppText
         style={[

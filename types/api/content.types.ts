@@ -243,6 +243,8 @@ export interface IDownloadData{
     pg:string;
     landscapePhoto: string;
     portraitPhoto: string
+    cardPortraitPhoto?: string;
+    showCardDetails?: boolean;
     video: string;
     /** Original network URL used when an offline download is cast to a TV. */
     castVideo?: string;
@@ -265,6 +267,10 @@ export interface IDownloadData{
     releaseYear?: string | number;
     runtime?: string;
     isReeplayOriginal?: boolean;
+    recapStartSeconds?: number;
+    recapEndSeconds?: number;
+    introStartSeconds?: number;
+    introEndSeconds?: number;
 }
 
 export interface IVODRatingResponse extends IGeneric{
@@ -339,6 +345,10 @@ export interface IEpisode {
   videoUploadId?: string;
   trailer?: string;
   durationWatched?: number;
+  recapStartSeconds?: number;
+  recapEndSeconds?: number;
+  introStartSeconds?: number;
+  introEndSeconds?: number;
 }
 
 export interface IVodSubtitleResponse extends IGeneric{

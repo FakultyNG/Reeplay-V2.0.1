@@ -18,6 +18,7 @@ import routes from '@/navigation/routes';
 import {previewContentType, RootNav} from '@/navigation/AppNavigator';
 import {MovieVideo} from '../Home/homeShared';
 import FastImage from 'react-native-fast-image';
+import {getCardPortraitPhoto, shouldShowCardDetails} from '@/Utils/contentArtwork';
 import Placeholder from '@/components/SkeletonLoader';
 import { IVODContent } from '@/types/api/content.types';
 import ToastNotification from '@/components/ToastNotifications';
@@ -193,7 +194,7 @@ export const ContentItem = ({item, handleLongPress}:{item:IVODContent, handleLon
    useEffect(() => {
      function preloadMedia() {
       try {
-        let uri = item.portraitPhoto;
+        let uri = getCardPortraitPhoto(item);
 
         if (uri) FastImage.preload([{ uri }]);
       } catch (err) {
@@ -221,12 +222,15 @@ export const ContentItem = ({item, handleLongPress}:{item:IVODContent, handleLon
       }>
         <AppImage 
           source={{
-            uri: item.portraitPhoto,
+            uri: getCardPortraitPhoto(item),
             priority:FastImage.priority.high
           }} 
           style={styles.image}
         />
       </TouchableOpacity>
+      {shouldShowCardDetails(item) ? (
+        <AppText numberOfLines={1} style={styles.cardTitle}>{item.title}</AppText>
+      ) : null}
     </View>
   )
 }
@@ -237,6 +241,7 @@ const styles = StyleSheet.create({
     height: 133,
     borderRadius: 15,
   },
+  cardTitle: {width: Size.getWidth() / 3 - 20, color: '#FFFFFF', fontSize: 11, fontWeight: '700', marginTop: 6},
   listContent: {
     paddingBottom: 20,
     marginTop: 20,

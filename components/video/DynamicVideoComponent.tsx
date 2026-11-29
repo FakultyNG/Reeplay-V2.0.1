@@ -55,6 +55,10 @@ export interface IContentData {
   releaseYear?: string | number;
   runtime?: string;
   isReeplayOriginal?: boolean;
+  recapStartSeconds?: number;
+  recapEndSeconds?: number;
+  introStartSeconds?: number;
+  introEndSeconds?: number;
 }
 
 export interface CustomStyles {

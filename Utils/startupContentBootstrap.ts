@@ -16,6 +16,7 @@ import {
   UpcomingContent,
 } from '@/Utils/contentMmkv';
 import {filterGeneralVodContent} from '@/Utils/contentVisibility';
+import {getCardPortraitPhoto} from '@/Utils/contentArtwork';
 
 const STARTUP_REFRESH_TTL_MS = 60_000;
 const FIRST_ROW_LIMIT = 12;
@@ -129,7 +130,7 @@ export function preloadStartupContent(force = false): Promise<void> {
       });
       if (row.ok && row.data?.data) {
         setVodRowCache(firstCategory._id, row.data.data);
-        preloadImages(row.data.data.map(item => item.portraitPhoto));
+        preloadImages(row.data.data.map(getCardPortraitPhoto));
       }
     }
 

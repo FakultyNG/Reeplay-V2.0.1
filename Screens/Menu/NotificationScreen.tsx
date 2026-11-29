@@ -1,6 +1,8 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, Alert, Pressable, RefreshControl, SectionList, StyleSheet, View} from 'react-native';
-import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import ReanimatedSwipeable, {
+  type SwipeableMethods,
+} from 'react-native-gesture-handler/ReanimatedSwipeable';
 import {useFocusEffect} from '@react-navigation/native';
 import notifee from '@notifee/react-native';
 
@@ -36,6 +38,10 @@ const NotificationScreen = () => {
   const notifications = useAppSelector(selectNotificationList);
   const notificationsRef = useRef(notifications);
   const pendingRef = useRef<PendingDelete | null>(null);
+  const activeSwipeableRef = useRef<{
+    id: string;
+    methods: SwipeableMethods;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
@@ -43,9 +49,33 @@ const NotificationScreen = () => {
 
   useEffect(() => { notificationsRef.current = notifications; }, [notifications]);
 
+  const closeActiveSwipeable = useCallback((immediate = false) => {
+    const active = activeSwipeableRef.current;
+    if (!active) return;
+    activeSwipeableRef.current = null;
+    if (immediate) active.methods.reset();
+    else active.methods.close();
+  }, []);
+
+  const handleSwipeableWillOpen = useCallback(
+    (id: string, methods: SwipeableMethods) => {
+      const active = activeSwipeableRef.current;
+      if (active && active.id !== id) active.methods.reset();
+      activeSwipeableRef.current = {id, methods};
+    },
+    [],
+  );
+
+  const handleSwipeableClosed = useCallback((id: string) => {
+    if (activeSwipeableRef.current?.id === id) {
+      activeSwipeableRef.current = null;
+    }
+  }, []);
+
   const commitPendingDelete = useCallback(async () => {
     const current = pendingRef.current;
     if (!current) return;
+    closeActiveSwipeable(true);
     clearTimeout(current.timer);
     pendingRef.current = null;
     setPending(null);
@@ -54,14 +84,15 @@ const NotificationScreen = () => {
       dispatch(restoreNotification(current));
       ToastNotification('error', result.data?.message || 'Could not delete notification');
     }
-  }, [dispatch]);
+  }, [closeActiveSwipeable, dispatch]);
 
   useEffect(() => () => {
+    closeActiveSwipeable(true);
     if (pendingRef.current) {
       clearTimeout(pendingRef.current.timer);
       void deleteNotification(pendingRef.current.notification._id);
     }
-  }, []);
+  }, [closeActiveSwipeable]);
 
   const fetchNotifications = useCallback(async (requestedPage = 1) => {
     try {
@@ -75,6 +106,7 @@ const NotificationScreen = () => {
       const incoming = response.data.data;
       const current = notificationsRef.current;
       const ids = new Set(current.map(item => item._id));
+      closeActiveSwipeable(true);
       dispatch(setNoticationsList(requestedPage === 1 ? incoming : [
         ...current, ...incoming.filter(item => !ids.has(item._id)),
       ]));
@@ -87,12 +119,13 @@ const NotificationScreen = () => {
     } finally {
       setLoading(false);
     }
-  }, [dispatch]);
+  }, [closeActiveSwipeable, dispatch]);
 
   useFocusEffect(useCallback(() => {
     void fetchNotifications(1);
     void notifee.setBadgeCount(0);
-  }, [fetchNotifications]));
+    return () => closeActiveSwipeable(true);
+  }, [closeActiveSwipeable, fetchNotifications]));
 
   const sections = useMemo(() => {
     const groups: Record<string, INotification[]> = {Today: [], Yesterday: [], Earlier: []};
@@ -111,6 +144,7 @@ const NotificationScreen = () => {
   }, [dispatch]);
 
   const removeOne = useCallback(async (item: INotification) => {
+    closeActiveSwipeable(true);
     await commitPendingDelete();
     const index = notificationsRef.current.findIndex(entry => entry._id === item._id);
     dispatch(removeNotificationById(item._id));
@@ -118,31 +152,34 @@ const NotificationScreen = () => {
     const next = {notification: item, index, timer};
     pendingRef.current = next;
     setPending(next);
-  }, [commitPendingDelete, dispatch]);
+  }, [closeActiveSwipeable, commitPendingDelete, dispatch]);
 
   const undoDelete = useCallback(() => {
     const current = pendingRef.current;
     if (!current) return;
+    closeActiveSwipeable(true);
     clearTimeout(current.timer);
     dispatch(restoreNotification(current));
     pendingRef.current = null;
     setPending(null);
-  }, [dispatch]);
+  }, [closeActiveSwipeable, dispatch]);
 
   const markAll = useCallback(async () => {
     if (!notifications.some(item => !item.hasSeen)) return;
+    closeActiveSwipeable(true);
     dispatch(markAllNotificationsRead());
     const result = await markAllNotificationsSeen();
     if (!result.ok) {
       ToastNotification('error', 'Could not mark all notifications as read');
       void fetchNotifications(1);
     }
-  }, [dispatch, fetchNotifications, notifications]);
+  }, [closeActiveSwipeable, dispatch, fetchNotifications, notifications]);
 
   const clearAll = useCallback(() => Alert.alert(
     'Clear notifications?', 'This permanently removes every notification.', [
       {text: 'Cancel', style: 'cancel'},
       {text: 'Clear all', style: 'destructive', onPress: async () => {
+        closeActiveSwipeable(true);
         if (pendingRef.current) {
           clearTimeout(pendingRef.current.timer);
           pendingRef.current = null;
@@ -157,7 +194,7 @@ const NotificationScreen = () => {
         }
       }},
     ],
-  ), [dispatch]);
+  ), [closeActiveSwipeable, dispatch]);
 
   return (
     <AppScreen containerStyle={styles.screen}>
@@ -169,6 +206,7 @@ const NotificationScreen = () => {
       <SectionList
         sections={sections}
         keyExtractor={item => item._id}
+        removeClippedSubviews={false}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={sections.length ? styles.list : styles.emptyList}
         refreshControl={<RefreshControl refreshing={loading && page === 1} onRefresh={() => fetchNotifications(1)} tintColor="#F54343" />}
@@ -176,6 +214,7 @@ const NotificationScreen = () => {
           if (!loading && hasMore && notifications.length >= 20) void fetchNotifications(page + 1);
         }}
         onEndReachedThreshold={0.5}
+        onScrollBeginDrag={() => closeActiveSwipeable()}
         renderSectionHeader={({section}) => <AppText style={styles.sectionTitle}>{section.title}</AppText>}
         renderItem={({item}) => <NotificationRow
           item={item}
@@ -183,8 +222,12 @@ const NotificationScreen = () => {
           onDelete={() => void removeOne(item)}
           onOpen={() => {
             void changeSeen(item, true);
-            queueNotificationOpen({type: item.adminNotification.type, metadata: JSON.stringify(item.adminNotification.metadata ?? {})});
+            if (item.adminNotification) {
+              queueNotificationOpen({type: item.adminNotification.type, metadata: JSON.stringify(item.adminNotification.metadata ?? {})});
+            }
           }}
+          onSwipeableWillOpen={handleSwipeableWillOpen}
+          onSwipeableClosed={handleSwipeableClosed}
         />}
         ListFooterComponent={loading && page > 1 ? <ActivityIndicator style={styles.loader} color="#F54343" /> : null}
         ListEmptyComponent={!loading ? <View style={styles.empty}>
@@ -201,28 +244,82 @@ const NotificationScreen = () => {
   );
 };
 
-interface RowProps {item: INotification; onOpen: () => void; onToggleSeen: () => void; onDelete: () => void}
+interface RowProps {
+  item: INotification;
+  onOpen: () => void;
+  onToggleSeen: () => void;
+  onDelete: () => void;
+  onSwipeableWillOpen: (id: string, methods: SwipeableMethods) => void;
+  onSwipeableClosed: (id: string) => void;
+}
 
-const NotificationRow = ({item, onOpen, onToggleSeen, onDelete}: RowProps) => (
-  <ReanimatedSwipeable overshootRight={false} renderRightActions={() => <View style={styles.swipeActions}>
-    <Pressable style={styles.readAction} onPress={onToggleSeen}><AppText style={styles.swipeLabel}>{item.hasSeen ? 'Unread' : 'Read'}</AppText></Pressable>
-    <Pressable style={styles.deleteAction} onPress={onDelete}><AppText style={styles.swipeLabel}>Delete</AppText></Pressable>
-  </View>}>
-    <Pressable onPress={onOpen} style={[styles.row, !item.hasSeen && styles.unreadRow]}>
-      {item.photoUri
-        ? <AppImage source={{uri: item.photoUri}} style={styles.thumbnail} resizeMode="cover" />
-        : <View style={styles.brandMark}><AppText style={styles.brandMarkText}>R</AppText></View>}
-      <View style={styles.rowBody}>
-        <View style={styles.rowTitleLine}>
-          <AppText numberOfLines={1} style={[styles.rowTitle, !item.hasSeen && styles.unreadTitle]}>{item.adminNotification.title}</AppText>
-          {!item.hasSeen && <View style={styles.unreadDot} />}
+const NotificationRow = ({
+  item,
+  onOpen,
+  onToggleSeen,
+  onDelete,
+  onSwipeableWillOpen,
+  onSwipeableClosed,
+}: RowProps) => {
+  const swipeableRef = useRef<SwipeableMethods | null>(null);
+  const notification = item.adminNotification;
+
+  const resetBeforeAction = (action: () => void) => {
+    swipeableRef.current?.reset();
+    onSwipeableClosed(item._id);
+    requestAnimationFrame(action);
+  };
+
+  return (
+    <ReanimatedSwipeable
+      ref={swipeableRef}
+      friction={1.5}
+      rightThreshold={44}
+      overshootRight={false}
+      onSwipeableWillOpen={() => {
+        if (swipeableRef.current) {
+          onSwipeableWillOpen(item._id, swipeableRef.current);
+        }
+      }}
+      onSwipeableClose={() => onSwipeableClosed(item._id)}
+      renderRightActions={() => (
+        <View style={styles.swipeActions}>
+          <Pressable
+            style={styles.readAction}
+            onPress={() => resetBeforeAction(onToggleSeen)}>
+            <AppText style={styles.swipeLabel}>
+              {item.hasSeen ? 'Unread' : 'Read'}
+            </AppText>
+          </Pressable>
+          <Pressable
+            style={styles.deleteAction}
+            onPress={() => resetBeforeAction(onDelete)}>
+            <AppText style={styles.swipeLabel}>Delete</AppText>
+          </Pressable>
         </View>
-        <AppText numberOfLines={2} style={styles.rowCopy}>{item.adminNotification.description}</AppText>
-        <AppText style={styles.time}>{getNotificationTime(item.createdAt)}</AppText>
-      </View>
-    </Pressable>
-  </ReanimatedSwipeable>
-);
+      )}>
+      <Pressable
+        onPress={() => resetBeforeAction(onOpen)}
+        style={[styles.row, !item.hasSeen && styles.unreadRow]}>
+        {item.photoUri
+          ? <AppImage source={{uri: item.photoUri}} style={styles.thumbnail} resizeMode="cover" />
+          : <View style={styles.brandMark}><AppText style={styles.brandMarkText}>R</AppText></View>}
+        <View style={styles.rowBody}>
+          <View style={styles.rowTitleLine}>
+            <AppText numberOfLines={1} style={[styles.rowTitle, !item.hasSeen && styles.unreadTitle]}>
+              {notification?.title || 'Reeplay update'}
+            </AppText>
+            {!item.hasSeen && <View style={styles.unreadDot} />}
+          </View>
+          <AppText numberOfLines={2} style={styles.rowCopy}>
+            {notification?.description || 'Open Reeplay to see the latest update.'}
+          </AppText>
+          <AppText style={styles.time}>{getNotificationTime(item.createdAt)}</AppText>
+        </View>
+      </Pressable>
+    </ReanimatedSwipeable>
+  );
+};
 
 export default NotificationScreen;
 

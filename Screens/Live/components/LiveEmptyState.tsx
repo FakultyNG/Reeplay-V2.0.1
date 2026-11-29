@@ -47,14 +47,16 @@ const LiveEmptyState = ({
           {resolvedIcon}
         </View>
       )}
-      <AppText
-        style={[
-          styles.title,
-          isHero && styles.heroTitle,
-          compact && styles.compactTitle,
-        ]}>
-        {title}
-      </AppText>
+      {title ? (
+        <AppText
+          style={[
+            styles.title,
+            isHero && styles.heroTitle,
+            compact && styles.compactTitle,
+          ]}>
+          {title}
+        </AppText>
+      ) : null}
       {!compact && (
         <AppText style={[styles.message, isHero && styles.heroMessage]}>
           {message}

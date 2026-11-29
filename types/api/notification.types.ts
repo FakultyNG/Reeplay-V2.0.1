@@ -10,7 +10,7 @@ export interface IUnreadNotificationCountResponse extends IGeneric {
 
 export interface INotification {
   _id: string;
-  adminNotification: AdminNotification;
+  adminNotification: AdminNotification | null;
   publisher: string;
   user: string;
   hasSeen: boolean;

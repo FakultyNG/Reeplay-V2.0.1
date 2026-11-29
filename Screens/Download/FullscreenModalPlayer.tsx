@@ -1,5 +1,5 @@
-import {View, StatusBar} from 'react-native';
-import React, {useEffect, useRef} from 'react';
+import {View, StatusBar, StyleSheet, Text, TouchableOpacity} from 'react-native';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import DynamicVideoComponent, {
   VideoPlayerRef,
 } from '@/components/video/DynamicVideoComponent';
@@ -27,6 +27,8 @@ const DownloadFullscreenModalPlayer = ({
   enableMainContentAds = false,
 }: Props) => {
   const playerRef = useRef<VideoPlayerRef>(null);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [currentTime, setCurrentTime] = useState(0);
   const playlist = content.playlist;
   const playlistIndex = content.playlistIndex ?? 0;
   const nextEpisode =
@@ -35,12 +37,14 @@ const DownloadFullscreenModalPlayer = ({
       : undefined;
 
   useEffect(() => {
+    setCountdown(null);
+    setCurrentTime(0);
     if (content.seekTo) {
       playerRef.current?.seek(content.seekTo);
     }
   }, [content._id, content.seekTo]);
 
-  const playNextEpisode = () => {
+  const playNextEpisode = useCallback(() => {
     if (!nextEpisode || !onChangeContent) {
       return;
     }
@@ -49,7 +53,27 @@ const DownloadFullscreenModalPlayer = ({
       playlist,
       playlistIndex: playlistIndex + 1,
     });
-  };
+  }, [nextEpisode, onChangeContent, playlist, playlistIndex]);
+
+  useEffect(() => {
+    if (countdown == null) return;
+    if (countdown <= 0) {
+      playNextEpisode();
+      return;
+    }
+    const timer = setTimeout(() => setCountdown(value => (value == null ? null : value - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [countdown, playNextEpisode]);
+
+  const activeSkip = useMemo(() => {
+    const ranges = [
+      {label: 'Skip Recap', start: content.recapStartSeconds, end: content.recapEndSeconds},
+      {label: 'Skip Intro', start: content.introStartSeconds, end: content.introEndSeconds},
+    ];
+    return ranges.find(range =>
+      range.start != null && range.end != null && currentTime >= range.start && currentTime < range.end,
+    );
+  }, [content.introEndSeconds, content.introStartSeconds, content.recapEndSeconds, content.recapStartSeconds, currentTime]);
 
   return (
     <View className="flex-1">
@@ -59,7 +83,7 @@ const DownloadFullscreenModalPlayer = ({
         <DynamicVideoComponent
           key={content._id}
           ref={playerRef}
-          endWithThumbnail
+          endWithThumbnail={!nextEpisode}
           thumbnail={{
             uri: content.landscapePhoto,
           }}
@@ -83,6 +107,8 @@ const DownloadFullscreenModalPlayer = ({
             content.playbackRole === 'trailer' ? 'trailer' : 'main'
           }
           seekTo={content.seekTo}
+          onProgress={event => setCurrentTime(event.currentTime)}
+          onEnd={() => nextEpisode && onChangeContent ? setCountdown(8) : undefined}
           handleNEXT={nextEpisode && onChangeContent ? playNextEpisode : undefined}
           minimalUi={minimalUi}
           showQualityControl={!isDownloadScreen}
@@ -100,15 +126,71 @@ const DownloadFullscreenModalPlayer = ({
             releaseYear: content.releaseYear,
             runtime: content.runtime,
             isReeplayOriginal: content.isReeplayOriginal,
+            recapStartSeconds: content.recapStartSeconds,
+            recapEndSeconds: content.recapEndSeconds,
+            introStartSeconds: content.introStartSeconds,
+            introEndSeconds: content.introEndSeconds,
             ...(content.watchedDocumentId && {
               watchedDocumentId: content.watchedDocumentId,
               seekTo: content.seekTo,
             }),
           }}
         />
+        {activeSkip ? (
+          <TouchableOpacity
+            onPress={() => playerRef.current?.seek(activeSkip.end!)}
+            style={styles.skipButton}>
+            <Text style={styles.skipText}>{activeSkip.label}</Text>
+            <Text style={styles.skipArrow}>›</Text>
+          </TouchableOpacity>
+        ) : null}
+        {countdown != null && nextEpisode ? (
+          <View style={styles.nextCard}>
+            <Text style={styles.eyebrow}>UP NEXT IN {countdown}s</Text>
+            <Text numberOfLines={1} style={styles.nextTitle}>
+              S{nextEpisode.seasonNumber} E{nextEpisode.episodeNumber} · {nextEpisode.episodeTitle || nextEpisode.title}
+            </Text>
+            <View style={styles.actions}>
+              <TouchableOpacity onPress={() => setCountdown(null)} style={styles.cancelButton}>
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={playNextEpisode} style={styles.playButton}>
+                <View style={[styles.progressFill, {width: `${((8 - countdown) / 8) * 100}%`}]} />
+                <Text style={styles.playText}>Play now</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : null}
       </View>
     </View>
   );
 };
 
 export default DownloadFullscreenModalPlayer;
+
+const styles = StyleSheet.create({
+  skipButton: {
+    position: 'absolute', right: 30, bottom: 62, zIndex: 1200,
+    flexDirection: 'row', alignItems: 'center', borderRadius: 8,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)',
+    backgroundColor: 'rgba(8,8,10,0.88)', paddingHorizontal: 16, paddingVertical: 10,
+  },
+  skipText: {color: '#fff', fontSize: 13, fontWeight: '700'},
+  skipArrow: {color: '#fff', fontSize: 22, lineHeight: 18, marginLeft: 9},
+  nextCard: {
+    position: 'absolute', right: 28, bottom: 28, zIndex: 1300, width: 310,
+    borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: 'rgba(10,10,13,0.96)', padding: 16,
+  },
+  eyebrow: {color: '#EE2726', fontSize: 10, fontWeight: '800', letterSpacing: 1.2},
+  nextTitle: {color: '#fff', fontSize: 15, fontWeight: '700', marginTop: 7},
+  actions: {flexDirection: 'row', justifyContent: 'flex-end', marginTop: 14, gap: 9},
+  cancelButton: {justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 9},
+  cancelText: {color: 'rgba(255,255,255,0.68)', fontSize: 12, fontWeight: '600'},
+  playButton: {
+    minWidth: 110, overflow: 'hidden', borderRadius: 8, backgroundColor: '#8f1717',
+    paddingHorizontal: 16, paddingVertical: 10, alignItems: 'center',
+  },
+  progressFill: {position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#EE2726'},
+  playText: {color: '#fff', fontSize: 12, fontWeight: '800'},
+});

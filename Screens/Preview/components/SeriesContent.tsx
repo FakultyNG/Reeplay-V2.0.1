@@ -1,4 +1,4 @@
-import {ActivityIndicator, SectionList, Text, View} from 'react-native';
+import {ActivityIndicator, Text, View} from 'react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {AppImage, AppText, AppView, TouchableOpacity} from '@/components';
 import {
@@ -36,7 +36,7 @@ const SeriesContent = ({vod, accessStatus, setFullscreenContent, makeFullscreen}
       const [page, setPage] = useState<number>(1);
       const [hasMore, setHasMore] = useState<boolean>(true);
       const [loading, setLoading] = useState<boolean>(false);
-      const [collapsedSections, setCollapsedSections] = useState(new Set());
+      const [expandedSeasons, setExpandedSeasons] = useState<Set<string>>(new Set());
 
       const handleGetSeasons = useCallback(async (requestedPage?: number, replace = false) => {
       try {
@@ -86,20 +86,25 @@ const SeriesContent = ({vod, accessStatus, setFullscreenContent, makeFullscreen}
         : [],
     }));
 
-    const toggleSection = (title:number) => {
-    setCollapsedSections((prev) => {
+    const toggleSection = (seasonId:string) => {
+    setExpandedSeasons((prev) => {
       const newSet = new Set(prev);
-      if (newSet.has(title)) {
-        newSet.delete(title);
+      if (newSet.has(seasonId)) {
+        newSet.delete(seasonId);
       } else {
-        newSet.add(title);
+        newSet.add(seasonId);
       }
       return newSet;
     });
   };
 
-  // Function to check if a section is collapsed
-  const isSectionCollapsed = (title:number) => collapsedSections.has(title);
+    const playlist = sections.flatMap(section =>
+      section.canView
+        ? section.data
+            .filter(episode => Boolean(getEpisodePlaybackUrl(episode)))
+            .map(episode => createEpisodeData(episode, vod, section.title))
+        : [],
+    );
 
     useEffect(() =>{
       setPage(1);
@@ -107,71 +112,70 @@ const SeriesContent = ({vod, accessStatus, setFullscreenContent, makeFullscreen}
       handleGetSeasons(1, true);
     }, [vod._id, accessStatus, handleGetSeasons]);
   return (
-    <AppView className="mt-3 pt-[10px] border-t border-grey_200/10">
-      <AppView className="w-[82px]">
-        <AppText className="font-ROBOTO_700 text-white text-[13px]">
-          EPISODES
-        </AppText>
-        <AppView className="w-[47px] mt-[3px] ml-1.5 h-[2px] bg-grey_100 rounded-[1px]" />
-      </AppView>
+    <AppView className="mt-5 border-t border-white/10 pt-5">
+      <AppText className="font-ROBOTO_700 text-white text-[20px]">Episodes</AppText>
+      <AppText className="mt-1 font-ROBOTO_400 text-white/55 text-[12px]">
+        Choose a season, then play or resume an episode.
+      </AppText>
 
-      <AppView className="mt-5"> 
-        <SectionList
-        sections={sections}
-        keyExtractor={(_,index) => index.toString()}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{paddingBottom:50}}
-        onEndReachedThreshold={1}
-        onEndReached={loadMore}
-        renderSectionHeader={({section}) => {
-          const {title} = section;
-          const isCollapsed = isSectionCollapsed(title);
+      <AppView className="mt-4 gap-y-3">
+        {sections.map(section => {
+          const isExpanded = expandedSeasons.has(section.seasonId);
           return (
-            <View className="mb-3 ml-1 flex-row items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3">
-              <TouchableOpacity onPress={() => toggleSection(title)} className="flex-row items-center">
-                <AppText className="mr-2 font-ROBOTO_500 text-white text-[14px]">Season {title}</AppText>
-                <View style={{transform:[{rotateZ:isCollapsed?'-90deg':'0deg'}]}}><OpenDropDwn /></View>
+            <View key={section.seasonId} className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.035]">
+              <TouchableOpacity
+                onPress={() => toggleSection(section.seasonId)}
+                className="min-h-[64px] flex-row items-center justify-between px-4 py-3">
+                <View className="flex-1 flex-row items-center">
+                  <View className="mr-3 h-10 w-10 items-center justify-center rounded-xl bg-white/[0.07]">
+                    <AppText className="font-ROBOTO_700 text-white text-[14px]">{section.title}</AppText>
+                  </View>
+                  <View>
+                    <AppText className="font-ROBOTO_700 text-white text-[15px]">Season {section.title}</AppText>
+                    <AppText className="mt-0.5 font-ROBOTO_400 text-white/50 text-[11px]">
+                      {section.data.length} {section.data.length === 1 ? 'episode' : 'episodes'}
+                    </AppText>
+                  </View>
+                </View>
+                {!section.canView ? (
+                  <TouchableOpacity
+                    disabled={storePurchase.busy}
+                    onPress={() => storePurchase.purchase({videoId: vod._id, seasonId: section.seasonId})}
+                    className="mr-3 rounded-lg bg-red px-3 py-2">
+                    <AppText className="font-ROBOTO_700 text-white text-[11px]">
+                      {storePurchase.busy ? 'Opening…' : storePurchase.displayPrice || 'Unlock'}
+                    </AppText>
+                  </TouchableOpacity>
+                ) : null}
+                <View style={{transform: [{rotateZ: isExpanded ? '0deg' : '-90deg'}]}}><OpenDropDwn /></View>
               </TouchableOpacity>
-              {!section.canView && (
-                <TouchableOpacity
-                  disabled={storePurchase.busy}
-                  onPress={() => storePurchase.purchase({videoId: vod._id, seasonId: section.seasonId})}
-                  className="rounded-lg bg-red px-3 py-2">
-                  <AppText className="font-ROBOTO_700 text-white text-[12px]">
-                    {storePurchase.busy
-                      ? 'Opening store…'
-                      : storePurchase.displayPrice || 'View price'}
-                  </AppText>
-                </TouchableOpacity>
-              )}
+
+              {isExpanded ? (
+                <View className="gap-y-3 border-t border-white/[0.07] p-3">
+                  {section.data.map(series => (
+                    <SeriesView
+                      key={series._id}
+                      item={series}
+                      vod={vod}
+                      seasonNumber={section.title}
+                      accessStatus={section.canView}
+                      playlist={playlist}
+                      playlistIndex={playlist.findIndex(entry => entry._id === series._id)}
+                      makeFullscreen={makeFullscreen}
+                      setFullscreenContent={setFullscreenContent}
+                    />
+                  ))}
+                </View>
+              ) : null}
             </View>
           );
-        }}
-        renderItem={({item:series, section}) => {
-          if (isSectionCollapsed(section.title)) {
-          return null;
-        }
-            return (
-              <SeriesView
-              item={series}
-              vod={vod}
-              seasonNumber={section.title}
-              accessStatus={section.canView}
-              makeFullscreen={makeFullscreen}
-              setFullscreenContent={setFullscreenContent}
-            />
-          )
-        }}
-        ListFooterComponent={
-          <>
-            {loading && seasons.length > 2 && (
-              <View className="h-20 items-center justify-center">
-                <ActivityIndicator size={'large'} />
-              </View>
-            )}
-          </>
-        }
-      />
+        })}
+        {loading ? <ActivityIndicator color="#EE2726" className="my-4" /> : null}
+        {hasMore && !loading ? (
+          <TouchableOpacity onPress={loadMore} className="self-center rounded-full border border-white/15 px-5 py-2.5">
+            <AppText className="font-ROBOTO_500 text-white text-[12px]">Load more seasons</AppText>
+          </TouchableOpacity>
+        ) : null}
       </AppView>
     </AppView>
   );
@@ -184,6 +188,8 @@ interface SeriesViewProps {
   vod: IVODContent
   seasonNumber: number
   accessStatus: boolean
+  playlist: IDownloadData[]
+  playlistIndex: number
   makeFullscreen: () => void
   setFullscreenContent: React.Dispatch<React.SetStateAction<IDownloadData | null>>
 }
@@ -193,6 +199,8 @@ const SeriesView = ({
  vod,
  seasonNumber,
  accessStatus,
+ playlist,
+ playlistIndex,
  makeFullscreen,
  setFullscreenContent
 }: SeriesViewProps) => {
@@ -203,24 +211,12 @@ const SeriesView = ({
   const {hasDownloadById,addDownload} = useAppPersistStore()
   const isDownloaded = hasDownloadById(item._id);
   const videoURL = getEpisodePlaybackUrl(item);
-  const itemData:IDownloadData = {
-    _id:item._id,
-    desc:item.description,
-    landscapePhoto:vod.landscapePhoto,
-    portraitPhoto:vod.portraitPhoto,
-    pg:vod.pg,
-    size,
-    title:item.title,
-    seriesTitle: vod.title,
-    seasonNumber,
-    episodeNumber: item.episodeNumber,
-    episodeTitle: item.title,
-    type:vod.type,
-    vidClass:vod.vidClass,
-    video:videoURL,
-    viewsCount:item.viewsCount,
-    playbackRole: item.video ? 'main' : 'trailer',
-  }
+  const itemData:IDownloadData = {...createEpisodeData(item, vod, seasonNumber), size};
+  const handlePlay = () => {
+    if (!accessStatus || !videoURL) return;
+    setFullscreenContent({...itemData, playlist, playlistIndex});
+    makeFullscreen();
+  };
   
   async function handleDownload() {
           if (!item.videoUploadId) {
@@ -299,7 +295,8 @@ const SeriesView = ({
       }
 
   return (
-    <AppView className="mb-6 flex-row w-full">
+    <AppView className="rounded-xl bg-black/25 p-2.5">
+      <View className="flex-row w-full">
       {/* Player */}
       <AppView className="w-[153px] h-[95px] items-center justify-center overflow-hidden rounded-[8px] relative">
         <AppImage
@@ -310,12 +307,7 @@ const SeriesView = ({
 
         <TouchableOpacity
         disabled={!accessStatus || !videoURL}
-          onPress={() =>
-          [
-            setFullscreenContent({...itemData}),
-            makeFullscreen()
-          ]
-          } 
+          onPress={handlePlay}
           className="absolute z-30 w-8 h-8 items-center justify-center rounded-full bg-black/60">
           {!accessStatus ? <LockWhite /> : <MiniPlayBtn />}
         </TouchableOpacity>
@@ -324,17 +316,25 @@ const SeriesView = ({
       <AppView className="ml-3 flex-row flex-1 justify-between">
         <AppView className="mt-2 flex-1">
           <AppView className="flex-row items-center">
-            <AppText className="mr-1 font-ROBOTO_400 text-[13px] text-white">
-              {item.episodeNumber}.
+            <AppText className="mr-2 rounded bg-white/10 px-1.5 py-0.5 font-ROBOTO_700 text-[10px] text-white/75">
+              S{seasonNumber} E{item.episodeNumber}
             </AppText>
-            <AppText className="font-ROBOTO_400 text-[13px] text-white">
+            <AppText numberOfLines={1} className="flex-1 font-ROBOTO_700 text-[13px] text-white">
               {item.title}
             </AppText>
           </AppView>
 
-          <AppText className="max-w-[90%] mt-[7px] font-ROBOTO_400 text-[11px] text-white">
+          <AppText numberOfLines={2} className="max-w-[95%] mt-[7px] font-ROBOTO_400 text-[11px] leading-[16px] text-white/55">
             {item.description}
           </AppText>
+          <TouchableOpacity
+            disabled={!accessStatus || !videoURL}
+            onPress={handlePlay}
+            className="mt-2 self-start rounded-full bg-white/10 px-3 py-1.5">
+            <AppText className="font-ROBOTO_700 text-[10px] text-white">
+              {!accessStatus ? 'Locked' : item.durationWatched && item.durationWatched > 5 ? 'Resume' : 'Play episode'}
+            </AppText>
+          </TouchableOpacity>
         </AppView>
 
         {/* Button */}
@@ -352,6 +352,33 @@ const SeriesView = ({
           
         </TouchableOpacity>
       </AppView>
+      </View>
     </AppView>
   );
 };
+
+function createEpisodeData(item: IEpisode, vod: IVODContent, seasonNumber: number): IDownloadData {
+  return {
+    _id: item._id,
+    desc: item.description,
+    landscapePhoto: vod.landscapePhoto,
+    portraitPhoto: vod.portraitPhoto,
+    pg: vod.pg,
+    size: null,
+    title: item.title,
+    seriesTitle: vod.title,
+    seasonNumber,
+    episodeNumber: item.episodeNumber,
+    episodeTitle: item.title,
+    type: vod.type,
+    vidClass: vod.vidClass,
+    video: getEpisodePlaybackUrl(item),
+    viewsCount: item.viewsCount,
+    seekTo: item.durationWatched && item.durationWatched > 5 ? item.durationWatched : undefined,
+    playbackRole: item.video ? 'main' : 'trailer',
+    recapStartSeconds: item.recapStartSeconds,
+    recapEndSeconds: item.recapEndSeconds,
+    introStartSeconds: item.introStartSeconds,
+    introEndSeconds: item.introEndSeconds,
+  };
+}

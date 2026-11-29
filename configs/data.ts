@@ -590,7 +590,6 @@ export const SettingTab = [
   'Lock App',
   'Clear Watchlist',
   'Language',
-  'Video Quality',
   'Interest',
   'Notifications',
   'Help Center',

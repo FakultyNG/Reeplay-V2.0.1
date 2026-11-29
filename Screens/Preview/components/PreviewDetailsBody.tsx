@@ -128,20 +128,22 @@ const PreviewDetailsBody = ({
           />
         </AppView>
 
-        <AppButton
-          title={contentPrice}
-          style={
-            isAndroid
-              ? {marginTop: 10, width: '95%', borderRadius: 15}
-              : {marginTop: 10, width: '100%'}
-          }
-          bgColor={colors.RED}
-          labelStyle={styles.btnLabel}
-          onPress={onWatch}
-          iconRight={
-            contentPrice === 'Watch' ? <PreviewPlayIcon /> : <></>
-          }
-        />
+        {content !== previewContentType['tv series'] && (
+          <AppButton
+            title={contentPrice}
+            style={
+              isAndroid
+                ? {marginTop: 10, width: '95%', borderRadius: 15}
+                : {marginTop: 10, width: '100%'}
+            }
+            bgColor={colors.RED}
+            labelStyle={styles.btnLabel}
+            onPress={onWatch}
+            iconRight={
+              contentPrice === 'Watch' ? <PreviewPlayIcon /> : <></>
+            }
+          />
+        )}
       </AppView>
 
       <PreviewDynamicContent

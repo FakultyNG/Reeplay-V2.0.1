@@ -8,6 +8,7 @@ import FastImage, {ImageStyle} from 'react-native-fast-image';
 import {getVodRowCache, setVodRowCache} from '@/Utils/contentMmkv';
 import InfinityPaginationDots from './InfinityPaginationDots';
 import {filterCategoryVodContent} from '@/Utils/contentVisibility';
+import {getCardPortraitPhoto} from '@/Utils/contentArtwork';
 
 interface Props {
   enums: ICategoryData;
@@ -79,7 +80,7 @@ const ContentWrapper = ({
           setVodRowCache(enums._id, rowContent);
           const preload = (rowContent ?? [])
             .slice(0, PRELOAD_COUNT)
-            .map(v => v.portraitPhoto)
+            .map(getCardPortraitPhoto)
             .filter((uri): uri is string => !!uri)
             .map(uri => ({
               uri,

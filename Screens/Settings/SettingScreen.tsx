@@ -19,14 +19,12 @@ import {
   NotificationIcon_S,
   PrivacyPolicyIcon,
   RightArrow,
-  VideoQualityIcon,
 } from '@/assets/icons';
 import {SettingTab} from '@/configs/data';
 import Size from '@/Utils/useResponsiveSize';
 import AppModal from '@/components/AppModal';
 import colors from '@/configs/colors';
 import fonts from '@/configs/fonts';
-import VideoQualityOption from './components/VideoQualityOption';
 import {useNavigation} from '@react-navigation/native';
 import routes from '@/navigation/routes';
 import {SettingScreenNav} from '@/types/typings';
@@ -55,7 +53,6 @@ const SettingScreen = () => {
   // const {navigate} = useNavigation<LanguageScreenNav>();
   const navigation = useNavigation<SettingScreenNav>();
   const [showModal, setShowModal] = useState<boolean>(false);
-  const [modalType, setModelType] = useState<string>('');
   const [lock, setLock] = useState<boolean>(false);
   const [notifications, setNotifications] = useState<boolean|null>(null);
   const [biometrics, setBiometrics] = useState<boolean>(false);
@@ -165,11 +162,6 @@ const SettingScreen = () => {
   function handleClicked(query: string) {
     if (query.includes('clear')) {
       setShowModal(true);
-      setModelType('clear');
-    }
-    if (query.includes('video')) {
-      setShowModal(true);
-      setModelType('video');
     }
     if (query.includes('help')) handleLink();
     if (query.includes('language')) navigation.navigate(routes.LANGUAGE_SCREEN);
@@ -302,7 +294,6 @@ const SettingScreen = () => {
                 {tabs.toLowerCase().includes('clear') && <ClearWatchlist />}
                 {tabs.toLowerCase().includes('lock') && <LockAppIcon />}
                 {tabs.toLowerCase().includes('language') && <LanguageIcon />}
-                {tabs.toLowerCase().includes('video') && <VideoQualityIcon />}
                 {tabs.toLowerCase().includes('interest') && <LoveIcon />}
                 {isNotification && (
                   <NotificationIcon_S />
@@ -349,42 +340,36 @@ const SettingScreen = () => {
 
       <AppModal
         isModalVisible={showModal}
-        hideLoge={modalType === 'clear' ? false : true}
+        hideLoge={false}
         style={{
           height: 380,
         }}
         hideCloseBtn={true}
         isView
         replaceDefaultContent={
-          <>
-            {modalType === 'video' ? (
-              <VideoQualityOption />
-            ) : (
-              <AppView className="">
-                <AppText className="mt-4 font-ROBOTO_400 text-sm text-black text-center leading-5">
-                  Are you sure you want to {'\n'}clear watchlist?
-                </AppText>
+          <AppView className="">
+            <AppText className="mt-4 font-ROBOTO_400 text-sm text-black text-center leading-5">
+              Are you sure you want to {'\n'}clear watchlist?
+            </AppText>
 
-                <AppView className="mt-7" />
-                <AppButton
-                  bgColor={colors.DARK_GREY}
-                  title="No"
-                  onPress={() => setShowModal(false)}
-                  style={styles.btn}
-                  labelStyle={styles.btnLabel}
-                />
-                <AppButton
-                  bgColor={colors.RED}
-                  title="Yes"
-                  onPress={handleClearWatchlist}
-                  style={styles.btn}
-                  labelStyle={styles.btnLabel}
-                  isLoading={loading}
-                />
-                <AppView className="mb-5" />
-              </AppView>
-            )}
-          </>
+            <AppView className="mt-7" />
+            <AppButton
+              bgColor={colors.DARK_GREY}
+              title="No"
+              onPress={() => setShowModal(false)}
+              style={styles.btn}
+              labelStyle={styles.btnLabel}
+            />
+            <AppButton
+              bgColor={colors.RED}
+              title="Yes"
+              onPress={handleClearWatchlist}
+              style={styles.btn}
+              labelStyle={styles.btnLabel}
+              isLoading={loading}
+            />
+            <AppView className="mb-5" />
+          </AppView>
         }
         handleClose={() => setShowModal(false)}
       />

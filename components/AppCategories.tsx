@@ -21,6 +21,7 @@ import {setPreviewContent} from '@/store/slices/previewContentSlice';
 import {previewContentType, RootNav} from '@/navigation/AppNavigator';
 import routes from '@/navigation/routes';
 import {useNavigation} from '@react-navigation/native';
+import {getCardPortraitPhoto, shouldShowCardDetails} from '@/Utils/contentArtwork';
 
 interface CategoriesProsp extends headerProps {
   movieCategories: IVODContent[];
@@ -157,10 +158,16 @@ export const ContentItem = ({
   const isMusicVideo =
     normalizedType === 'music-video' || normalizedType === 'music video';
   const artistName = item.artistName?.trim();
-  const showMusicDetails = video || isMusicVideo;
+  const showPlayButton = video || isMusicVideo;
+  const showDetails = shouldShowCardDetails(item);
+  const cardWidth =
+    typeof imageStyle?.width === 'number'
+      ? imageStyle.width
+      : Size.calcWidth(117);
+  const cardGap = typeof style?.marginRight === 'number' ? style.marginRight : 0;
 
   return (
-    <View className="relative">
+    <View className="relative" style={{width: cardWidth, marginRight: cardGap}}>
       {loading && (
         <View className="absolute z-10 rounded-[5px] overflow-hidden">
           <Placeholder style={styles.images} />
@@ -169,7 +176,7 @@ export const ContentItem = ({
 
       <TouchableOpacity
         activeOpacity={0.7}
-        style={[style, styles.container]}
+        style={[style, styles.container, {marginRight: 0}]}
         onPress={() => {
           if (!item?._id) {
             return;
@@ -190,7 +197,7 @@ export const ContentItem = ({
           className="w-full rounded-[5px] overflow-hidden">
           <AppImage
             source={{
-              uri: item.portraitPhoto,
+              uri: getCardPortraitPhoto(item),
               priority:
                 index < 4
                   ? FastImage.priority.high
@@ -208,28 +215,10 @@ export const ContentItem = ({
             }${index + 1}`}</AppText>
           </AppView>
         )}
-        {showMusicDetails && (
+        {showPlayButton && (
           <View style={styles.playBtn}>
             <PlayVideoIcon />
           </View>
-        )}
-        {showMusicDetails && (
-          <AppView
-            style={styles.musicDetails}
-            className="absolute z-30 bottom-1.5">
-            <AppText
-              numberOfLines={1}
-              className="font-MANROPE_700 text-xs text-white text-center">
-              {item.title}
-            </AppText>
-            {isMusicVideo && artistName ? (
-              <AppText
-                numberOfLines={1}
-                className="font-MANROPE_400 text-[10px] text-white/80 text-center mt-0.5">
-                {artistName}
-              </AppText>
-            ) : null}
-          </AppView>
         )}
         {linearGradient && (
           <LinearGradient
@@ -243,6 +232,21 @@ export const ContentItem = ({
           />
         )}
       </TouchableOpacity>
+      {showDetails ? (
+        <AppView style={styles.cardDetails}>
+          <AppText numberOfLines={1} style={styles.cardTitle}>
+            {item.title}
+          </AppText>
+          <AppText numberOfLines={1} style={styles.cardMeta}>
+            {isMusicVideo && artistName
+              ? artistName
+              : [
+                  item.type === 'series' ? 'Series' : item.type === 'skit' ? 'Skit' : 'Movie',
+                  item.releaseDate ? String(item.releaseDate).slice(0, 4) : '',
+                ].filter(Boolean).join(' · ')}
+          </AppText>
+        </AppView>
+      ) : null}
     </View>
   );
 };
@@ -262,8 +266,7 @@ const styles = StyleSheet.create({
   playBtn: {
     position: 'absolute',
   },
-  musicDetails: {
-    alignSelf: 'center',
-    width: '92%',
-  },
+  cardDetails: {paddingTop: 7, paddingHorizontal: 1},
+  cardTitle: {color: '#FFFFFF', fontSize: 12, fontWeight: '700'},
+  cardMeta: {color: 'rgba(255,255,255,0.58)', fontSize: 10, marginTop: 2},
 });

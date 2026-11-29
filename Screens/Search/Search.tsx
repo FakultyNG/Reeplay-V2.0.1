@@ -30,6 +30,7 @@ import { selectAdsContent, setAdsContent } from '@/store/slices/adsSlice.slice';
 import { ILiveContent, IVODContent } from '@/types/api/content.types';
 import { fetchContentSuggestions, hasPaidContentStatus, randomAds, recentSearches, registerRecentSearch, searchContent } from '@/api/content.api';
 import FastImage from 'react-native-fast-image';
+import {getCardPortraitPhoto, shouldShowCardDetails} from '@/Utils/contentArtwork';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { previewContentType, RootNav } from '@/navigation/AppNavigator';
 import { setPreviewContent } from '@/store/slices/previewContentSlice';
@@ -265,7 +266,7 @@ const Search = ({isFullscreen,makeFullscreen,makePortrait}:OrientationInjectedPr
                     return (
                       <TouchableOpacity onPress={() => handleContentClick(item)} className="overflow-hidden w-[101px] h-[131px] mr-2 rounded-[10px]">
                         <AppImage
-                          source={{uri: 'coverPhoto' in item ? item.coverPhoto:item.portraitPhoto}}
+                          source={{uri: 'coverPhoto' in item ? item.coverPhoto : getCardPortraitPhoto(item)}}
                           style={{width:'100%', height:'100%'}}
                           resizeMode='cover'
                         />
@@ -293,7 +294,7 @@ const Search = ({isFullscreen,makeFullscreen,makePortrait}:OrientationInjectedPr
                       <TouchableOpacity onPress={() => handleContentClick(item)} className="overflow-hidden w-[101px] h-[131px] mr-2 rounded-[10px]">
                         <AppImage
                           source={{
-                            uri: 'coverPhoto' in item ? item.coverPhoto : item.portraitPhoto,
+                            uri: 'coverPhoto' in item ? item.coverPhoto : getCardPortraitPhoto(item),
                              priority:FastImage.priority.high,
                           }}
                           style={{
@@ -417,12 +418,22 @@ export const ContentItem = ({lib, handleContentClick}:Props) =>{
     <TouchableOpacity onPress={() => handleContentClick(lib, contentIsPaid)} activeOpacity={0.6} key={lib._id}>
                   <AppImage 
                   source={{
-                    uri: 'coverPhoto' in lib ? lib.coverPhoto :lib.portraitPhoto,
+                    uri: 'coverPhoto' in lib ? lib.coverPhoto : getCardPortraitPhoto(lib),
                     priority:FastImage.priority.high,
                   }} 
                   onLoadEnd={() => setLoading(false)}
                   style={styles.image} />
       </TouchableOpacity>
+      {'portraitPhoto' in lib && shouldShowCardDetails(lib) ? (
+        <View style={styles.searchDetails}>
+          <AppText numberOfLines={1} style={styles.searchTitle}>{lib.title}</AppText>
+          <AppText numberOfLines={1} style={styles.searchMeta}>
+            {lib.type === 'music-video' && lib.artistName
+              ? lib.artistName
+              : lib.type === 'series' ? 'Series' : lib.type === 'skit' ? 'Skit' : 'Movie'}
+          </AppText>
+        </View>
+      ) : null}
       </View>
   )
 }
@@ -453,6 +464,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 100,
   },
+  searchDetails: {width: Size.getWidth() / 3 - 20, paddingTop: 6},
+  searchTitle: {color: '#FFFFFF', fontSize: 11, fontWeight: '700'},
+  searchMeta: {color: 'rgba(255,255,255,0.55)', fontSize: 9, marginTop: 2},
   adCard: {
     marginTop: 24,
   },

@@ -473,6 +473,7 @@ export const RenderVideo = forwardRef<VideoInternalRef, RenderVideoProps>(
       }
 
       currentTimeRef.current = e.currentTime;
+      props.onProgress?.(e);
       // Captions must update even before content duration is known.
       applyActiveCue(e.currentTime);
 

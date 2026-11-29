@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import FastImage from 'react-native-fast-image';
+import {getCardPortraitPhoto, shouldShowCardDetails} from '@/Utils/contentArtwork';
 import {useNavigation} from '@react-navigation/native';
 import {SearchIcon} from '@/assets/icons';
 import {AppImage, AppScreen, AppText} from '@/components';
@@ -352,7 +353,7 @@ export const ContentItem = ({item, width}: {item: IVODContent; width: number}) =
   const [imageLoading, setImageLoading] = useState(true);
   const [imageFailed, setImageFailed] = useState(false);
   const [posterUri, setPosterUri] = useState(
-    item.portraitPhoto || item.landscapePhoto,
+    getCardPortraitPhoto(item),
   );
   const year = item.releaseDate ? String(item.releaseDate).slice(0, 4) : '';
   const typeLabel = item.type === 'series' ? 'Series' : item.type === 'music-video' ? 'Music video' : item.type === 'skit' ? 'Skit' : 'Movie';
@@ -385,6 +386,15 @@ export const ContentItem = ({item, width}: {item: IVODContent; width: number}) =
             onLoadEnd={() => setImageLoading(false)}
             onError={() => {
               if (
+                posterUri === item.cardPortraitPhoto &&
+                item.portraitPhoto &&
+                item.portraitPhoto !== item.cardPortraitPhoto
+              ) {
+                setPosterUri(item.portraitPhoto);
+                setImageLoading(true);
+                return;
+              }
+              if (
                 posterUri === item.portraitPhoto &&
                 item.landscapePhoto &&
                 item.landscapePhoto !== item.portraitPhoto
@@ -403,11 +413,16 @@ export const ContentItem = ({item, width}: {item: IVODContent; width: number}) =
             contentType={isOriginal ? 'original' : item.vidClass}
             isReeplayOriginal={Boolean(isOriginal)}
             iconOnly
+            iconSize={15}
           />
         </View>
       </View>
-      <AppText numberOfLines={2} style={styles.cardTitle}>{item.title}</AppText>
-      <AppText numberOfLines={1} style={styles.cardMeta}>{[typeLabel, year].filter(Boolean).join(' · ')}</AppText>
+      {shouldShowCardDetails(item) ? (
+        <>
+          <AppText numberOfLines={2} style={styles.cardTitle}>{item.title}</AppText>
+          <AppText numberOfLines={1} style={styles.cardMeta}>{[typeLabel, year].filter(Boolean).join(' · ')}</AppText>
+        </>
+      ) : null}
     </Pressable>
   );
 };
@@ -457,7 +472,7 @@ const styles = StyleSheet.create({
   skeletonMeta: {width: '48%', height: 10, marginTop: 7, borderRadius: 5},
   imageFallback: {height: '100%', alignItems: 'center', justifyContent: 'center', backgroundColor: '#20232A'},
   imageFallbackText: {color: '#4A4F5A', fontSize: 42, fontWeight: '700'},
-  accessIcon: {position: 'absolute', top: 8, left: 8, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(8,9,12,0.78)'},
+  accessIcon: {position: 'absolute', bottom: 7, left: 7, width: 18, height: 18, alignItems: 'center', justifyContent: 'center', shadowColor: '#000000', shadowOpacity: 0.65, shadowRadius: 2, shadowOffset: {width: 0, height: 1}, elevation: 2},
   cardTitle: {color: '#F6F6F7', fontSize: 14, lineHeight: 19, fontWeight: '600', marginTop: 9},
   cardMeta: {color: '#7E838E', fontSize: 11, marginTop: 4},
   footerLoader: {height: 70, alignItems: 'center', justifyContent: 'center'},

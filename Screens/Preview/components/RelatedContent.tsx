@@ -12,6 +12,7 @@ import Placeholder from '@/components/SkeletonLoader';
 import FastImage from 'react-native-fast-image';
 import { setPreviewContent } from '@/store/slices/previewContentSlice';
 import { useAppDispatch } from '@/Hooks/reduxHook';
+import {getCardPortraitPhoto, shouldShowCardDetails} from '@/Utils/contentArtwork';
 
 interface props {
   title: string;
@@ -56,9 +57,9 @@ const RelatedContent = ({title, vodId}: props) => {
           const lib = item as IVODContent
           if(loading) return <Placeholder key={index} style={styles.image} />
           return (
+            <AppView key={lib._id} style={styles.card}>
             <TouchableOpacity
               activeOpacity={0.6}
-              key={lib._id}
               onPress={() =>
                  [dispatch(setPreviewContent(item)), replace(routes.PREVIEW_SCREEN, {
                           content: item.type.includes('series') ? previewContentType['tv series'] : item.type.includes('video') ? previewContentType['music video'] : previewContentType.film,
@@ -66,12 +67,14 @@ const RelatedContent = ({title, vodId}: props) => {
                         })]
               }>
               <AppImage source={{
-                uri: lib.portraitPhoto,
+                uri: getCardPortraitPhoto(lib),
                 priority:FastImage.priority.high
                 }} 
                 style={styles.image} 
               />
             </TouchableOpacity>
+            {shouldShowCardDetails(lib) ? <AppText numberOfLines={1} style={styles.cardTitle}>{lib.title}</AppText> : null}
+            </AppView>
           );
         })}
       </AppView>
@@ -87,6 +90,8 @@ const styles = StyleSheet.create({
     height: 133,
     borderRadius: 15,
   },
+  card: {width: Size.getWidth() / 3 - 20},
+  cardTitle: {color: '#FFFFFF', fontSize: 11, fontWeight: '700', marginTop: 6},
   centerContent: {
     alignItems: 'center',
     flexDirection: 'row',

@@ -305,6 +305,7 @@ const PreviewScreen = ({
         <DownloadFullscreenModalPlayer
           isFullscreen={isFullscreen}
           content={isFullscreenContent}
+          onChangeContent={setFullscreenContent}
           minimalUi
           enableMainContentAds={isFullscreenContent.playbackRole === 'main'}
           setFullscreen={() =>

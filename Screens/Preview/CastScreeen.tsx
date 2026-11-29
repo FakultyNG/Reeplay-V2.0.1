@@ -34,6 +34,7 @@ import {MovieVideo} from '@/Screens/Home/homeShared';
 import InAppBrowser from 'react-native-inappbrowser-reborn';
 import { CastScreenRoute } from '@/types/typings';
 import FastImage from 'react-native-fast-image';
+import {getCardPortraitPhoto} from '@/Utils/contentArtwork';
 import { IVODContent } from '@/types/api/content.types';
 import ToastNotification from '@/components/ToastNotifications';
 import { getVODbyCastID } from '@/api/content.api';
@@ -169,7 +170,7 @@ const CastScreeen = () => {
                       })]
                     }>
                     <AppImage source={{
-                      uri: lib.portraitPhoto,
+                      uri: getCardPortraitPhoto(lib),
                       priority:FastImage.priority.high
                       }} style={styles.image} />
                   </TouchableOpacity>

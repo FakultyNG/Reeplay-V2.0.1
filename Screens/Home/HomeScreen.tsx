@@ -21,6 +21,7 @@ import {IDownloadData} from '@/types/api/content.types';
 import HomeContinueRow from './components/HomeContinueRow';
 import {useHomeBootstrap} from './hooks/useHomeBootstrap';
 import {useTabBarCompactOnScroll} from '@/navigation/useTabBarCompactOnScroll';
+import {refreshCardDetailsVisibility} from '@/Utils/refreshCardDetailsVisibility';
 
 const HomeScreen = ({
   isFullscreen,
@@ -49,6 +50,13 @@ const HomeScreen = ({
     [headerScrollY],
   );
 
+  const refreshHome = useCallback(async () => {
+    await Promise.all([
+      handleRefresh(),
+      refreshCardDetailsVisibility(),
+    ]);
+  }, [handleRefresh]);
+
   return (
     <>
       {!isFullscreen && orientation === PORTRAIT && (
@@ -62,6 +70,7 @@ const HomeScreen = ({
 
           <ScrollView
             scrollEnabled
+            alwaysBounceVertical
             onScroll={onScroll}
             scrollEventThrottle={16}
             nestedScrollEnabled
@@ -70,7 +79,9 @@ const HomeScreen = ({
             refreshControl={
               <RefreshControl
                 refreshing={isRefreshing}
-                onRefresh={handleRefresh}
+                onRefresh={refreshHome}
+                tintColor={colors.RED}
+                colors={[colors.RED]}
               />
             }
             contentContainerStyle={{paddingBottom: Size.hp(17), width: '100%'}}

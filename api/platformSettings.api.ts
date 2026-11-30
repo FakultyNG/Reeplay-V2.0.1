@@ -22,3 +22,12 @@ type LiveAccessResponse = {
 
 export const getLiveAccessSetting = () =>
   publicApi.get<LiveAccessResponse>('/customers/general/live-access');
+
+type CardDetailsResponse = {
+  status: number;
+  message: string;
+  data: {homeEnabled: boolean; libraryEnabled: boolean};
+};
+
+export const getCardDetailsSetting = () =>
+  publicApi.get<CardDetailsResponse>('/customers/general/card-details');

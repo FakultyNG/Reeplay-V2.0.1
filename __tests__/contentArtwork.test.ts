@@ -2,6 +2,7 @@ import {
   getCardPortraitPhoto,
   shouldShowCardDetails,
 } from '@/Utils/contentArtwork';
+import {useCardDetailsVisibilityStore} from '@/store/cardDetailsVisibility.store';
 
 describe('content card artwork', () => {
   it('prefers the dedicated row poster and falls back safely', () => {
@@ -21,9 +22,13 @@ describe('content card artwork', () => {
     ).toBe('https://cdn.test/landscape.webp');
   });
 
-  it('keeps legacy card details visible unless an admin disables them', () => {
-    expect(shouldShowCardDetails({})).toBe(true);
-    expect(shouldShowCardDetails({showCardDetails: true})).toBe(true);
-    expect(shouldShowCardDetails({showCardDetails: false})).toBe(false);
+  it('uses independent global visibility settings for home and catalogue cards', () => {
+    useCardDetailsVisibilityStore.getState().setVisibility({
+      homeEnabled: false,
+      libraryEnabled: true,
+    });
+
+    expect(shouldShowCardDetails({}, 'home')).toBe(false);
+    expect(shouldShowCardDetails({showCardDetails: false})).toBe(true);
   });
 });

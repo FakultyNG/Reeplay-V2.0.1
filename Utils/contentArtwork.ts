@@ -1,3 +1,5 @@
+import {useCardDetailsVisibilityStore} from '@/store/cardDetailsVisibility.store';
+
 type CardArtworkContent = {
   portraitPhoto?: string | null;
   cardPortraitPhoto?: string | null;
@@ -14,6 +16,12 @@ export function getCardPortraitPhoto(content: CardArtworkContent): string {
   );
 }
 
-export function shouldShowCardDetails(content: CardArtworkContent): boolean {
-  return content.showCardDetails !== false;
+export function shouldShowCardDetails(
+  _content: CardArtworkContent,
+  placement: 'home' | 'library' = 'library',
+): boolean {
+  const visibility = useCardDetailsVisibilityStore.getState();
+  return placement === 'home'
+    ? visibility.homeEnabled
+    : visibility.libraryEnabled;
 }

@@ -204,6 +204,7 @@ const NotificationScreen = () => {
         <Pressable onPress={clearAll} hitSlop={10}><AppText style={[styles.actionText, styles.dangerText]}>Clear all</AppText></Pressable>
       </View>}
       <SectionList
+        alwaysBounceVertical
         sections={sections}
         keyExtractor={item => item._id}
         removeClippedSubviews={false}

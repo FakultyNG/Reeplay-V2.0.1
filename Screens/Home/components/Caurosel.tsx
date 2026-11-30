@@ -31,6 +31,7 @@ import { hasPaidContentStatus } from '@/api/content.api';
 import { getWatchTag } from '@/Utils/contentUtils';
 import { setFullVideoProps } from '@/store/slices/fullScreenVideo.slice';
 import {requireRegisteredUser} from '@/Utils/guestAccess';
+import {useStorePurchase} from '@/Hooks/useStorePurchase';
 
 const ITEM_WIDTH = Size.getWidth() * 0.88;
 const WIDTH = Dimensions.get('window').width;
@@ -82,6 +83,12 @@ const Caurosel = ({
             }
           }, [item, live]);
 
+  const {
+    displayPrice: storeDisplayPrice,
+    prepare: prepareStorePurchase,
+    purchase: purchaseFromStore,
+  } = useStorePurchase(handleContentStatusUpdate);
+
    useEffect(() => {
      if (!item) {
        setImgLoad(false);
@@ -91,6 +98,16 @@ const Caurosel = ({
       handleContentStatusUpdate();
     }
   }, [handleContentStatusUpdate, isFocused, item]);
+
+  useEffect(() => {
+    if (
+      live ||
+      !('adminId' in item) ||
+      item.vidClass === 'free' ||
+      contentIsPaid
+    ) return;
+    void prepareStorePurchase({videoId: item._id});
+  }, [contentIsPaid, item, live, prepareStorePurchase]);
 
   useEffect(() => {
     if ('adminId' in item) {
@@ -147,6 +164,10 @@ const Caurosel = ({
       return;
     }
     if (!requireRegisteredUser()) return;
+    if (!live && 'adminId' in item) {
+      void purchaseFromStore({videoId: item._id});
+      return;
+    }
     navigate(routes.MAIN, {
       screen: routes.SUBSCRIPTION_SCREEN,
       params: {
@@ -339,7 +360,9 @@ const Caurosel = ({
               <AppView className="flex-row items-center justify-center">
                 {!contentIsPaid ? (
                   <AppText className="text-[15px] text-white font-ROBOTO_700">
-                    Unlock
+                    {live
+                      ? `${item.currency ?? ''}${item.amount ?? ''}`
+                      : storeDisplayPrice}
                   </AppText>
                 ) : (
                   <>

@@ -110,6 +110,7 @@ const PreviewComments = ({setRepliesDetails, vodId, loadComment}: Props) => {
 
   return (
     <FlatList
+      alwaysBounceVertical
       keyboardShouldPersistTaps="handled"
       data={comments}
       keyExtractor={item => item._id}

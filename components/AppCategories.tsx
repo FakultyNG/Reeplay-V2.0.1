@@ -159,7 +159,7 @@ export const ContentItem = ({
     normalizedType === 'music-video' || normalizedType === 'music video';
   const artistName = item.artistName?.trim();
   const showPlayButton = video || isMusicVideo;
-  const showDetails = shouldShowCardDetails(item);
+  const showDetails = shouldShowCardDetails(item, 'home');
   const cardWidth =
     typeof imageStyle?.width === 'number'
       ? imageStyle.width

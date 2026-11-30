@@ -1,10 +1,9 @@
-import { View, Text, TouchableOpacity, ActivityIndicator, TextInput, StyleSheet } from 'react-native'
+import { View, Text, TouchableOpacity, ActivityIndicator, TextInput, StyleSheet, RefreshControl, SectionList } from 'react-native'
 import React, { useCallback, useEffect, useState } from 'react'
 import { AppScreen } from '@/components'
 import colors from '@/configs/colors'
 import SearchIcon from '@/assets/icons/Search.svg'
 import fonts from '@/configs/fonts'
-import { SectionList } from 'react-native'
 import { transactionHistory } from '@/api/payment.api'
 import { ITransactionHistory } from '@/types/api/payment.type'
 import ToastNotification from '@/components/ToastNotifications'
@@ -19,15 +18,17 @@ import type { MenuNavigatorParams } from '@/navigation/AppStack'
 const TransactionHistory = () => {
     const {goBack} = useNavigation<MenuNavigatorParams>();
     const [loading, setLoading] = useState<boolean>(false);
+    const [refreshing, setRefreshing] = useState(false);
     const [transactions, setTransactions] = useState<ITransactionHistory[]>([])
     const [filteredTransactions, setFilteredTransactions] = useState<ITransactionHistory[]>([])
       const [page, setPage] = useState<number>(1);
       const [hasMore, setHasMore] = useState<boolean>(true);
       const [searchText, setSearchText] = useState('');
   
-     async function handleGetTransaction(page?: number) {
+     async function handleGetTransaction(page?: number, replace = false) {
       try {
-        setLoading(true);
+        if (replace) setRefreshing(true);
+        else setLoading(true);
         const res = await transactionHistory({page: page ?? 1, limit: 20});
         if (res.ok && res.data) {
           const data = res.data.data
@@ -51,12 +52,13 @@ const TransactionHistory = () => {
       });
           
           setTransactions(prev =>{
-            const existing = new Set(prev.map(x => x._id));
+            const current = replace ? [] : prev;
+            const existing = new Set(current.map(x => x._id));
             const merged = [
-              ...prev,
+              ...current,
               ...newTransactions.filter(x => !existing.has(x._id)),
             ];
-            if (merged.length === prev.length) setHasMore(false);
+            setHasMore(newTransactions.length >= 20 && merged.length > current.length);
 
             return merged
           })
@@ -69,7 +71,8 @@ const TransactionHistory = () => {
         ToastNotification('error',`${error}`);
         setHasMore(false);
       } finally {
-        setLoading(false);
+        if (replace) setRefreshing(false);
+        else setLoading(false);
       }
     }
   
@@ -140,12 +143,21 @@ const TransactionHistory = () => {
 
     </View>
            <SectionList
+        alwaysBounceVertical
         sections={sections}
         keyExtractor={(_,index) => index.toString()}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{paddingBottom:50}}
         onEndReachedThreshold={1}
         onEndReached={loadMore}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => handleGetTransaction(1, true)}
+            tintColor={colors.RED}
+            colors={[colors.RED]}
+          />
+        }
         renderSectionHeader={({section: {title}}) => {
           return (
             <View className='bg-[#171A1F80] h-[30px] px-6 mb-1 mt-3 justify-center'>

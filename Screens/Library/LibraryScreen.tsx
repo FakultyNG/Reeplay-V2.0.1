@@ -4,6 +4,7 @@ import {
   FlatList,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -24,6 +25,8 @@ import {getDefaultLibrary, type LibraryFilters} from '@/api/content.api';
 import {selectCategories, selectGenres} from '@/store/slices/bannerSlice.slice';
 import {setPreviewContent} from '@/store/slices/previewContentSlice';
 import type {ICategoryData, IVODContent} from '@/types/api/content.types';
+import colors from '@/configs/colors';
+import {refreshCardDetailsVisibility} from '@/Utils/refreshCardDetailsVisibility';
 
 const PAGE_SIZE = 20;
 type ContentType = LibraryFilters['type'] | 'all';
@@ -143,7 +146,7 @@ const LibraryScreen = () => {
   const refresh = useCallback(async () => {
     setRefreshing(true);
     setHasMore(true);
-    await fetchPage(1, true);
+    await Promise.all([fetchPage(1, true), refreshCardDetailsVisibility()]);
     setRefreshing(false);
   }, [fetchPage]);
 
@@ -225,8 +228,15 @@ const LibraryScreen = () => {
         onEndReached={() => {
           if (!loading && hasMore) fetchPage(page + 1, false).catch(() => undefined);
         }}
-        refreshing={refreshing}
-        onRefresh={refresh}
+        alwaysBounceVertical
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={refresh}
+            tintColor={colors.RED}
+            colors={[colors.RED]}
+          />
+        }
         renderItem={({item}) => loading
           ? <LibrarySkeletonItem width={cardWidth} />
           : <ContentItem item={item} width={cardWidth} />}

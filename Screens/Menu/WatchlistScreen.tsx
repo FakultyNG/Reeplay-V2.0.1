@@ -1,4 +1,4 @@
-import {ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View} from 'react-native';
 import React, {useEffect, useState} from 'react';
 import {
   AppHeader,
@@ -9,14 +9,12 @@ import {
   TouchableOpacity,
 } from '@/components';
 import Size from '@/Utils/useResponsiveSize';
-import {LibraryData} from '@/configs/data';
 import AppModal from '@/components/AppModal';
 import {CloseLogo} from '@/assets/icons';
 import {useNavigation} from '@react-navigation/native';
 import {WatchlistScreenNav} from '@/types/typings';
 import routes from '@/navigation/routes';
 import {previewContentType, RootNav} from '@/navigation/AppNavigator';
-import {MovieVideo} from '../Home/homeShared';
 import FastImage from 'react-native-fast-image';
 import {getCardPortraitPhoto, shouldShowCardDetails} from '@/Utils/contentArtwork';
 import Placeholder from '@/components/SkeletonLoader';
@@ -31,14 +29,11 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import colors from '@/configs/colors';
 import { setPreviewContent } from '@/store/slices/previewContentSlice';
 
-interface WatchListData {
-  image: string;
-}
-
 const WatchlistScreen = () => {
-  const {goBack, navigate} = useNavigation<WatchlistScreenNav>();
+  const {goBack} = useNavigation<WatchlistScreenNav>();
   const watchList = useAppSelector(selectWatchListContents);
   const [loading, setLoading] = useState<boolean>(true);
+    const [refreshing, setRefreshing] = useState(false);
     const [loading_m, setLoading_m] = useState<boolean>(false);
     const [loading_d, setLoading_d] = useState<boolean>(false);
     const [page, setPage] = useState<number>(1);
@@ -102,19 +97,39 @@ const WatchlistScreen = () => {
     }
     }
 
+    async function refreshWatchList() {
+      setRefreshing(true);
+      try {
+        const res = await fetchWatchList({page: 1, limit: 20});
+        if (res.ok && res.data) {
+          dispatch(setWatchListContents(res.data.data));
+          setPage(1);
+          setHasMore(res.data.data.length >= 20);
+        } else {
+          ToastNotification('error', `${res.data?.message}`);
+        }
+      } catch (error) {
+        ToastNotification('error', `${error}`);
+      } finally {
+        setRefreshing(false);
+      }
+    }
+
       const loadMore = () => {
         if(!hasMore || watchList.length < 20) return;
         handleFetchList(watchList.length >= page * 20 ? page+1:page, true)
       }
     
+      // Initial page load only; pagination and refresh have their own explicit triggers.
       useEffect(() =>{
         handleFetchList(page);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [])
     
       useEffect(() =>{
         if(watchList.length>20)
         if(!hasMore) setTimeout(()=> setHasMore(true), 3000);
-      }, [hasMore])
+      }, [hasMore, watchList.length])
 
       // console.log(loading)
 
@@ -155,6 +170,7 @@ const WatchlistScreen = () => {
             </Pressable>}
 
                    <FlatList
+                     alwaysBounceVertical
                      data={loading ? [...Array(20)] : watchList}
                      keyExtractor={(item,index) => loading ? index.toString() : item._id}
                      showsVerticalScrollIndicator={false}
@@ -163,6 +179,14 @@ const WatchlistScreen = () => {
                      contentContainerStyle={styles.listContent}
                      onEndReachedThreshold={1}
                     onEndReached={loadMore}
+                    refreshControl={
+                      <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={refreshWatchList}
+                        tintColor={colors.RED}
+                        colors={[colors.RED]}
+                      />
+                    }
                  ListFooterComponent={
                    <>
                      {loading_m && (
@@ -204,7 +228,7 @@ export const ContentItem = ({item, handleLongPress}:{item:IVODContent, handleLon
       }
     }
       preloadMedia();
-  }, [item._id]);
+  }, [item]);
 
   return (
     <View className='relative'>

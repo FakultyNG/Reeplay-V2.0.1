@@ -4,6 +4,7 @@ import {
   Keyboard,
   KeyboardEvent,
   Platform,
+  RefreshControl,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -57,6 +58,7 @@ const Search = ({isFullscreen,makeFullscreen,makePortrait}:OrientationInjectedPr
   const [recentSearch, setRecentSearches] = useState<(IVODContent|ILiveContent)[]>([])
   const [suggestions, setSuggestions] = useState<(IVODContent|ILiveContent)[]>([])
   const [loading, setLoading] = useState<boolean>(false)
+  const [refreshing, setRefreshing] = useState(false);
   const [contents, setContents] = useState<(IVODContent|ILiveContent)[]>([])
   const searchRequestId = useRef(0);
   const dispatch = useAppDispatch();
@@ -154,6 +156,27 @@ const Search = ({isFullscreen,makeFullscreen,makePortrait}:OrientationInjectedPr
     }
   }, [liveEnabled]);
 
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const query = text.trim();
+      const tasks: Promise<unknown>[] = [
+        handleGetAds(),
+        handleRecentSearches(),
+        handleSuggestions(),
+      ];
+
+      if (query) {
+        const requestId = ++searchRequestId.current;
+        tasks.push(handleSearchContent(query, requestId));
+      }
+
+      await Promise.all(tasks);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [handleGetAds, handleRecentSearches, handleSearchContent, handleSuggestions, text]);
+
   useEffect(() => {
     const query = text.trim();
     const requestId = ++searchRequestId.current;
@@ -241,7 +264,17 @@ const Search = ({isFullscreen,makeFullscreen,makePortrait}:OrientationInjectedPr
         </AppView>
       </AppView>
       {text === '' ? (
-        <ScrollView style={[{height: Size.getHeight() - 300}]}>
+        <ScrollView
+          alwaysBounceVertical
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor={colors.RED}
+              colors={[colors.RED]}
+            />
+          }
+          style={[{height: Size.getHeight() - 300}]}>
           <AppView className="px-5 pb-20">
             {(ads && ads.length > 0) ? (
               <SurfaceAdCard sourceScreen="Search" style={styles.adCard} />
@@ -313,6 +346,15 @@ const Search = ({isFullscreen,makeFullscreen,makePortrait}:OrientationInjectedPr
         </ScrollView>
       ) : (
         <ScrollView
+          alwaysBounceVertical
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor={colors.RED}
+              colors={[colors.RED]}
+            />
+          }
           scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}>
           <AppView style={styles.centerContent} className="pb-40 w-full mt-5">

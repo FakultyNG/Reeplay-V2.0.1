@@ -50,8 +50,12 @@ import routes from '@/navigation/routes';
 import {BASE_URL} from '@env';
 import {clearTokens} from '@/Utils/secureTokenStorage';
 import {clearContentCache} from '@/Utils/contentMmkv';
-import {getGuestAccessSetting} from '@/api/platformSettings.api';
+import {
+  getCardDetailsSetting,
+  getGuestAccessSetting,
+} from '@/api/platformSettings.api';
 import {useGuestAccessStore} from '@/store/guestAccess.store';
+import {useCardDetailsVisibilityStore} from '@/store/cardDetailsVisibility.store';
 import {endGuestSession} from '@/Utils/guestAccess';
 import LoginRequiredModal from '@/components/LoginRequiredModal';
 import messaging from '@react-native-firebase/messaging';
@@ -192,6 +196,8 @@ function App(): React.JSX.Element {
     clearAuthRedirect,
   } = useGuestAccessStore();
   const liveEnabled = useLiveFeatureStore(state => state.enabled);
+  useCardDetailsVisibilityStore(state => state.homeEnabled);
+  useCardDetailsVisibilityStore(state => state.libraryEnabled);
 
   useEffect(() => {
     let isMounted = true;
@@ -255,7 +261,7 @@ function App(): React.JSX.Element {
       }
 
       try {
-        const [guestSetting] = await Promise.all([
+        const [guestSetting, , cardDetailsSetting] = await Promise.all([
           Promise.race([
             getGuestAccessSetting(),
             new Promise<null>(resolve =>
@@ -271,6 +277,12 @@ function App(): React.JSX.Element {
               ),
             ),
           ]),
+          Promise.race([
+            getCardDetailsSetting(),
+            new Promise<null>(resolve =>
+              setTimeout(() => resolve(null), STARTUP_REQUEST_TIMEOUT_MS),
+            ),
+          ]),
         ]);
         if (guestSetting?.ok && guestSetting.data?.data) {
           const enabled = guestSetting.data.data.enabled;
@@ -280,6 +292,11 @@ function App(): React.JSX.Element {
             await authRemove(AUTH_MMKV_KEYS.HAS_SKIPPED);
             await clearTokens();
           }
+        }
+        if (cardDetailsSetting?.ok && cardDetailsSetting.data?.data) {
+          useCardDetailsVisibilityStore
+            .getState()
+            .setVisibility(cardDetailsSetting.data.data);
         }
       } catch (error) {
         recordStartupFailure('remote_settings_refresh', error);
@@ -560,6 +577,13 @@ function App(): React.JSX.Element {
         startAnalyticsSession();
         void flushAnalyticsEvents();
         void refreshLiveFeatureSetting();
+        void getCardDetailsSetting().then(response => {
+          if (response.ok && response.data?.data) {
+            useCardDetailsVisibilityStore
+              .getState()
+              .setVisibility(response.data.data);
+          }
+        });
       }
 
       appState.current = nextAppState;

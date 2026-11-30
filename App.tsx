@@ -16,7 +16,6 @@ import {
   AppState,
   BackHandler,
   Linking,
-  Image,
   Platform,
   StyleSheet,
   StatusBar,
@@ -90,21 +89,14 @@ import {
   recordStartupFailure,
   recordStartupStage,
 } from '@/Utils/startupDiagnostics';
-import {
-  IOS_STATIC_ICON_MAX_MS,
-  markIOSLaunchIconVisible,
-} from '@/Utils/iosLaunchSequence';
 
 const LEFT_APP_TIME = AUTH_MMKV_KEYS.LEFT_APP_TIME;
 const API_ENVIRONMENT_KEY = 'API_BASE_URL';
 const STARTUP_REQUEST_TIMEOUT_MS = 5000;
 const LOCAL_STARTUP_FALLBACK_MS = 2000;
 
-const iosLaunchIcon = require('./android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png');
-
 const StartupScreen = () => {
   useEffect(() => {
-    if (Platform.OS === 'ios') markIOSLaunchIconVisible();
     recordStartupStage('startup_gate_mounted');
     return () => recordStartupStage('startup_gate_unmounted');
   }, []);
@@ -116,13 +108,6 @@ const StartupScreen = () => {
         barStyle="light-content"
         backgroundColor="#000"
       />
-      {Platform.OS === 'ios' ? (
-        <Image
-          source={iosLaunchIcon}
-          resizeMode="contain"
-          style={[startupStyles.logo, startupStyles.iosLogo]}
-        />
-      ) : null}
     </View>
   );
 };
@@ -214,9 +199,7 @@ function App(): React.JSX.Element {
         setIsBackendEnvironmentReady(true);
       }
     },
-    Platform.OS === 'ios'
-      ? IOS_STATIC_ICON_MAX_MS
-      : LOCAL_STARTUP_FALLBACK_MS);
+    LOCAL_STARTUP_FALLBACK_MS);
 
     const migrateBackendEnvironment = async () => {
       let hasSkipped = false;
@@ -744,13 +727,5 @@ const startupStyles = StyleSheet.create({
     justifyContent: 'center',
     gap: 24,
     backgroundColor: '#000',
-  },
-  logo: {
-    width: 140,
-    height: 140,
-  },
-  iosLogo: {
-    width: 260,
-    height: 260,
   },
 });

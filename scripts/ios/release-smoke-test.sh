@@ -190,9 +190,10 @@ assert_marker notification_bootstrap_complete
 assert_marker splash_unmounted
 python3 scripts/ios/assert-screenshot-visible.py "$ARTIFACT_DIR/cold-launch-30s.png"
 
-# Exercise URL forwarding and a second (warm-path) launch.
-xcrun simctl openurl "$UDID" 'reeplay://startup-smoke-test'
-sleep 2
+# Exercise a clean second (warm-path) launch. `simctl openurl` displays an
+# iOS confirmation sheet on fresh simulators; that system-owned sheet blocks
+# the app and creates a false launch failure, so deep-link forwarding is tested
+# separately from this release-startup check.
 xcrun simctl terminate "$UDID" com.reeplayv2
 xcrun simctl spawn "$UDID" log erase --all >/dev/null 2>&1 || true
 WARM_LAUNCH_OUTPUT="$(xcrun simctl launch "$UDID" com.reeplayv2)"

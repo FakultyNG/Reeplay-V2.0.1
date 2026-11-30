@@ -18,6 +18,12 @@ const OnboardingScreen = () => {
 
   useEffect(() => {
     recordStartupStage('onboarding_screen_mounted');
+    const entry = StatusBar.pushStackEntry({hidden: true, animated: false});
+    StatusBar.setHidden(true, 'none');
+    return () => {
+      StatusBar.popStackEntry(entry);
+      StatusBar.setHidden(false, 'none');
+    };
   }, []);
 
   const handlePageCallBack = (pageNumber: number) => {

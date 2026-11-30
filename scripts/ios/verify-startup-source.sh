@@ -27,6 +27,7 @@ const fs = require('fs');
 
 const scene = fs.readFileSync('ios/Reeplay/SceneDelegate.swift', 'utf8');
 const appDelegate = fs.readFileSync('ios/Reeplay/AppDelegate.swift', 'utf8');
+const indexSource = fs.readFileSync('index.js', 'utf8');
 const xcodeProject = fs.readFileSync('ios/Reeplay.xcodeproj/project.pbxproj', 'utf8');
 
 const firebaseGuard = appDelegate.indexOf('FirebaseApp.app() == nil');
@@ -59,6 +60,22 @@ for (const [name, position] of positions) {
 for (let index = 1; index < positions.length; index += 1) {
   if (positions[index - 1][1] >= positions[index][1]) {
     throw new Error(`${positions[index][0]} occurs before ${positions[index - 1][0]}`);
+  }
+}
+
+const appRegistration = indexSource.indexOf('AppRegistry.registerComponent');
+const notificationBootstrap = indexSource.indexOf('if (Platform.OS !== \'ios\')');
+if (appRegistration < 0 || notificationBootstrap < appRegistration) {
+  throw new Error('The React root must register before notification SDK bootstrap');
+}
+for (const invariant of [
+  'IOSDeferredNotificationRoot',
+  'app_component_provider_invoked',
+  'ios_notification_bootstrap_scheduled',
+  'notification_bootstrap_complete',
+]) {
+  if (!indexSource.includes(invariant)) {
+    throw new Error(`Missing deferred iOS startup invariant: ${invariant}`);
   }
 }
 

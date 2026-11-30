@@ -2,17 +2,21 @@ import UIKit
 import React
 import React_RCTAppDelegate
 import ReactAppDependencyProvider
+import os
 
 class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate {
   var window: UIWindow?
   var reactNativeFactory: RCTReactNativeFactory?
+  private let startupLog = Logger(subsystem: "com.reeplayv2", category: "startup")
 
   func scene(
     _ scene: UIScene,
     willConnectTo session: UISceneSession,
     options connectionOptions: UIScene.ConnectionOptions
   ) {
+    startupLog.notice("[startup] scene_will_connect")
     guard let windowScene = scene as? UIWindowScene else {
+      startupLog.error("[startup] failure_scene_missing_window_scene")
       return
     }
 
@@ -38,6 +42,12 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
       in: window,
       launchOptions: launchOptions
     )
+
+    if window?.rootViewController != nil {
+      startupLog.notice("[startup] react_native_root_attached")
+    } else {
+      startupLog.error("[startup] failure_react_native_root_not_attached")
+    }
   }
 
   func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

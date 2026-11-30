@@ -7,7 +7,8 @@
 import 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
-import { AppRegistry, AppState } from 'react-native';
+import React, {useEffect} from 'react';
+import {AppRegistry, AppState, Platform} from 'react-native';
 import App from './App';
 import { name as appName } from './app.json';
 import messaging from '@react-native-firebase/messaging';
@@ -18,6 +19,9 @@ import notifee, {
 } from '@notifee/react-native';
 import {notifyNotificationReceived, queueNotificationOpen} from './Utils/notificationNavigation';
 import {recordStartupFailure, recordStartupStage} from './Utils/startupDiagnostics';
+
+const IOS_NOTIFICATION_BOOTSTRAP_DELAY_MS = 4000;
+let notificationListenersRegistered = false;
 
 const onMessageReceived = async message => {
   try {
@@ -73,31 +77,70 @@ const onMessageReceived = async message => {
   }
 };
 
-// Register the React Native root before optional notification listeners. A
-// notification SDK registration failure must not prevent React from mounting.
-AppRegistry.registerComponent(appName, () => App);
+const registerNotificationListeners = () => {
+  if (notificationListenersRegistered) return;
+  notificationListenersRegistered = true;
+  recordStartupStage('notification_bootstrap_started');
+
+  try {
+    recordStartupStage('messaging_background_handler_registration_started');
+    messaging().setBackgroundMessageHandler(onMessageReceived);
+    recordStartupStage('messaging_background_handler_registered');
+
+    messaging().onMessage(onMessageReceived);
+    recordStartupStage('messaging_foreground_handler_registered');
+
+    notifee.onBackgroundEvent(async ({type, detail}) => {
+      const {notification} = detail;
+
+      if (type === EventType.PRESS) {
+        queueNotificationOpen(notification?.data);
+        if (notification?.id) await notifee.cancelNotification(notification.id);
+      }
+    });
+
+    notifee.onForegroundEvent(async ({type, detail}) => {
+      const {notification} = detail;
+      if (type === EventType.PRESS) {
+        queueNotificationOpen(notification?.data);
+        if (notification?.id) await notifee.cancelNotification(notification.id);
+      }
+    });
+
+    recordStartupStage('notification_bootstrap_complete');
+  } catch (error) {
+    recordStartupFailure('notification_listener_registration', error);
+  }
+};
+
+/**
+ * iOS may synchronously initialize Firebase Messaging the first time messaging()
+ * is accessed. Keep that optional native work out of main.jsbundle evaluation,
+ * otherwise React Native cannot invoke the registered component provider and
+ * the native root remains blank. Android keeps its established early bootstrap.
+ */
+const IOSDeferredNotificationRoot = () => {
+  useEffect(() => {
+    recordStartupStage('ios_notification_bootstrap_scheduled');
+    const timer = setTimeout(
+      registerNotificationListeners,
+      IOS_NOTIFICATION_BOOTSTRAP_DELAY_MS,
+    );
+
+    return () => clearTimeout(timer);
+  }, []);
+
+  return React.createElement(App);
+};
+
+// Register the React Native root before optional notification listeners. The
+// provider marker proves that native startReactNative dispatched runApplication.
+AppRegistry.registerComponent(appName, () => {
+  recordStartupStage('app_component_provider_invoked');
+  return Platform.OS === 'ios' ? IOSDeferredNotificationRoot : App;
+});
 recordStartupStage('app_registry_registered');
 
-try {
-  messaging().setBackgroundMessageHandler(onMessageReceived);
-  messaging().onMessage(onMessageReceived);
-
-  notifee.onBackgroundEvent(async ({type, detail}) => {
-    const {notification} = detail;
-
-    if (type === EventType.PRESS) {
-      queueNotificationOpen(notification?.data);
-      if (notification?.id) await notifee.cancelNotification(notification.id);
-    }
-  });
-
-  notifee.onForegroundEvent(async ({type, detail}) => {
-    const {notification} = detail;
-    if (type === EventType.PRESS) {
-      queueNotificationOpen(notification?.data);
-      if (notification?.id) await notifee.cancelNotification(notification.id);
-    }
-  });
-} catch (error) {
-  recordStartupFailure('notification_listener_registration', error);
+if (Platform.OS !== 'ios') {
+  registerNotificationListeners();
 }

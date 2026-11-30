@@ -133,7 +133,9 @@ xcrun simctl spawn "$UDID" log show \
 cp "$ARTIFACT_DIR/cold-Reeplay.log" "$ARTIFACT_DIR/cold-Reeplay-15s.log"
 cp "$ARTIFACT_DIR/cold-launch-10s.png" "$ARTIFACT_DIR/cold-launch.png"
 
-if ! grep -Fq '[startup] startup_gate_unmounted' "$ARTIFACT_DIR/cold-Reeplay.log"; then
+if ! grep -Fq '[startup] startup_gate_mounted' "$ARTIFACT_DIR/cold-Reeplay.log"; then
+  echo 'React root never committed; App.tsx StartupScreen was not mounted' | tee "$ARTIFACT_DIR/startup-stage-at-15s.txt"
+elif ! grep -Fq '[startup] startup_gate_unmounted' "$ARTIFACT_DIR/cold-Reeplay.log"; then
   echo 'App.tsx StartupScreen remained visible at 15 seconds' | tee "$ARTIFACT_DIR/startup-stage-at-15s.txt"
 elif grep -Fq '[startup] splash_mounted' "$ARTIFACT_DIR/cold-Reeplay.log" && \
      ! grep -Fq '[startup] splash_unmounted' "$ARTIFACT_DIR/cold-Reeplay.log"; then
@@ -152,6 +154,11 @@ if grep -Eiq 'runtime not ready|Unhandled JS Exception|Terminating app due to un
   exit 1
 fi
 
+assert_marker app_delegate_did_finish_launching
+assert_marker firebase_default_app_ready
+assert_marker scene_will_connect
+assert_marker react_native_root_attached
+assert_marker app_component_provider_invoked
 assert_marker app_mounted
 assert_marker startup_gate_mounted
 assert_marker local_startup_timeout_armed
@@ -179,6 +186,11 @@ if ! grep -Eq '\[startup\] (onboarding_screen_mounted|auth_screen_mounted)' "$AR
   echo "Neither onboarding nor the first auth screen mounted" >&2
   exit 1
 fi
+
+assert_marker ios_notification_bootstrap_scheduled
+assert_marker notification_bootstrap_started
+assert_marker messaging_background_handler_registered
+assert_marker notification_bootstrap_complete
 assert_marker splash_unmounted
 
 # Exercise URL forwarding and a second (warm-path) launch.

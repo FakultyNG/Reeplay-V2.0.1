@@ -185,7 +185,7 @@ const PreviewScreen = ({
           isFullscreen={isFullscreen}
           containerStyle={{
             position: 'relative',
-            paddingBottom: 100,
+            paddingBottom: 0,
             paddingHorizontal: 0,
             flex: 1,
           }}

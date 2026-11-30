@@ -242,7 +242,6 @@ const MinimalPlayerControls = ({
                 selectedIndex={selectedSubtitleIndex}
                 onSelect={index => onSelectSubtitle?.(index)}
                 onOpenChange={onPickerOpenChange}
-                compact
               />
             )}
             {ctaType && handleCTAFunc && (

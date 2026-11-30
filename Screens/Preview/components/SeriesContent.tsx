@@ -77,12 +77,15 @@ const SeriesContent = ({vod, accessStatus, setFullscreenContent, makeFullscreen}
         setLoading(false);
       }
     }, [vod._id]);
-    const storePurchase = useStorePurchase(() => handleGetSeasons(1, true));
-  
     const loadMore = useCallback(() => {
       if (!hasMore || loading) return;
       handleGetSeasons(page + 1);
     }, [page, hasMore, loading, handleGetSeasons]);
+
+    const refreshSeasons = useCallback(
+      () => handleGetSeasons(1, true),
+      [handleGetSeasons],
+    );
 
     const sections = [...seasons]
       .sort((a, b) => a.serial_number - b.serial_number)
@@ -158,31 +161,28 @@ const SeriesContent = ({vod, accessStatus, setFullscreenContent, makeFullscreen}
         {sections.map(section => {
           const isExpanded = expandedSeasons.has(section.seasonId);
           return (
-            <View key={section.seasonId} className="overflow-hidden rounded-[22px] border border-white/15 bg-[#101010]">
+            <View key={section.seasonId} className="overflow-hidden rounded-[18px] border border-white/15 bg-[#101010]">
               <TouchableOpacity
                 onPress={() => toggleSection(section.seasonId)}
                 activeOpacity={0.78}
-                className="min-h-[76px] flex-row items-center justify-between px-4 py-3.5">
+                className="min-h-[66px] flex-row items-center justify-between px-3.5 py-2.5">
                 <View className="flex-1 flex-row items-center">
-                  <View className="mr-3.5 h-12 w-12 items-center justify-center rounded-2xl border border-red/40 bg-red/15">
-                    <AppText className="font-ROBOTO_700 text-red text-[16px]">{section.title}</AppText>
+                  <View className="mr-3 h-10 w-10 items-center justify-center rounded-xl border border-red/40 bg-red/15">
+                    <AppText className="font-ROBOTO_700 text-red text-[14px]">{section.title}</AppText>
                   </View>
                   <View>
-                    <AppText className="font-ROBOTO_700 text-white text-[17px]">Season {section.title}</AppText>
+                    <AppText className="font-ROBOTO_700 text-white text-[15px]">Season {section.title}</AppText>
                     <AppText className="mt-1 font-ROBOTO_400 text-white/55 text-[12px]">
                       {section.data.length} {section.data.length === 1 ? 'episode' : 'episodes'}
                     </AppText>
                   </View>
                 </View>
                 {!section.canView ? (
-                  <TouchableOpacity
-                    disabled={storePurchase.busy}
-                    onPress={() => storePurchase.purchase({videoId: vod._id, seasonId: section.seasonId})}
-                    className="mr-3 rounded-lg bg-red px-3 py-2">
-                    <AppText className="font-ROBOTO_700 text-white text-[11px]">
-                      {storePurchase.busy ? 'Opening…' : storePurchase.displayPrice || 'Unlock'}
-                    </AppText>
-                  </TouchableOpacity>
+                  <SeasonPurchaseButton
+                    videoId={vod._id}
+                    seasonId={section.seasonId}
+                    onGranted={refreshSeasons}
+                  />
                 ) : null}
                 <View className="h-9 w-9 items-center justify-center rounded-full bg-white/[0.07]" style={{transform: [{rotateZ: isExpanded ? '0deg' : '-90deg'}]}}><OpenDropDwn /></View>
               </TouchableOpacity>
@@ -224,6 +224,39 @@ const SeriesContent = ({vod, accessStatus, setFullscreenContent, makeFullscreen}
 };
 
 export default SeriesContent;
+
+const SeasonPurchaseButton = ({
+  videoId,
+  seasonId,
+  onGranted,
+}: {
+  videoId: string;
+  seasonId: string;
+  onGranted: () => void | Promise<void>;
+}) => {
+  const {connected, busy, displayPrice, prepare, purchase} =
+    useStorePurchase(onGranted);
+
+  useEffect(() => {
+    if (!connected) return;
+    void prepare({videoId, seasonId});
+  }, [connected, prepare, seasonId, videoId]);
+
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={displayPrice ? `Buy season for ${displayPrice}` : 'Loading season price'}
+      disabled={busy || !displayPrice}
+      onPress={() => purchase({videoId, seasonId})}
+      className={`mr-3 min-w-[64px] rounded-lg bg-red px-3 py-2 ${
+        busy || !displayPrice ? 'opacity-70' : ''
+      }`}>
+      <AppText className="text-center font-ROBOTO_700 text-white text-[11px]">
+        {displayPrice}
+      </AppText>
+    </TouchableOpacity>
+  );
+};
 
 interface SeriesViewProps {
   item: IEpisode
@@ -341,8 +374,8 @@ const SeriesView = ({
       disabled={!accessStatus || !videoURL}
       onPress={handlePlay}
       activeOpacity={0.82}
-      className="overflow-hidden rounded-[20px] border border-white/15 bg-[#171717]">
-      <View className="relative h-[190px] w-full overflow-hidden">
+      className="overflow-hidden rounded-[16px] border border-white/15 bg-[#171717]">
+      <View className="relative h-[152px] w-full overflow-hidden">
         <AppImage
           source={{uri: vod.landscapePhoto || vod.portraitPhoto}}
           style={{width: '100%', height: '100%'}}
@@ -354,14 +387,14 @@ const SeriesView = ({
           style={{position: 'absolute', top: 0, right: 0, bottom: 0, left: 0}}
         />
 
-        <View className="absolute left-3.5 right-3.5 top-3.5 flex-row items-start justify-between">
-          <View className="rounded-full bg-red px-3 py-1.5">
-            <AppText className="font-ROBOTO_700 text-[11px] text-white">
+        <View className="absolute left-3 right-3 top-3 flex-row items-start justify-between">
+          <View className="rounded-full bg-red px-2.5 py-1">
+            <AppText className="font-ROBOTO_700 text-[10px] text-white">
               S{seasonNumber} · EPISODE {item.episodeNumber}
             </AppText>
           </View>
           <View className="flex-row items-center gap-x-2">
-            <View className="h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/65">
+            <View className="h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/65">
               {!accessStatus ? <LockWhite /> : <MiniPlayBtn />}
             </View>
             <TouchableOpacity
@@ -370,7 +403,7 @@ const SeriesView = ({
                 event.stopPropagation();
                 void handleDownload();
               }}
-              className={`h-10 min-w-10 items-center justify-center rounded-full border border-white/20 bg-black/65 px-2 ${
+              className={`h-9 min-w-9 items-center justify-center rounded-full border border-white/20 bg-black/65 px-2 ${
                 isDownloading || isDownloaded || !accessStatus ? 'opacity-50' : ''
               }`}>
               {isDownloaded ? <DownloadedCompleteIcon /> : <PreviewDownloadIcon />}
@@ -383,12 +416,12 @@ const SeriesView = ({
           </View>
         </View>
 
-        <View className="absolute bottom-0 left-0 right-0 px-4 pb-4">
-          <AppText numberOfLines={1} className="font-ROBOTO_700 text-[18px] text-white">
+        <View className="absolute bottom-0 left-0 right-0 px-3.5 pb-3">
+          <AppText numberOfLines={1} className="font-ROBOTO_700 text-[16px] text-white">
             {item.title || `Episode ${item.episodeNumber}`}
           </AppText>
           {item.description ? (
-            <AppText numberOfLines={2} className="mt-1.5 font-ROBOTO_400 text-[12px] leading-[17px] text-white/70">
+            <AppText numberOfLines={1} className="mt-1 font-ROBOTO_400 text-[11px] leading-[15px] text-white/70">
               {item.description}
             </AppText>
           ) : null}

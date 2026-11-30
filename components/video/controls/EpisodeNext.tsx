@@ -14,10 +14,7 @@ const EpisodeNext = ({onPress, expanded = false}: {onPress?: () => void; expande
         flexDirection: 'row',
         alignItems: 'center',
         minHeight: 36,
-        paddingHorizontal: expanded ? 14 : 0,
-        borderRadius: 18,
-        borderWidth: expanded ? 1 : 0,
-        borderColor: 'rgba(255,255,255,0.55)',
+        paddingHorizontal: 2,
     }}>
         <NextIcon />
         <Text className="ml-[5px] font-ROBOTO_700 text-white text-[10px]">

@@ -772,7 +772,7 @@ const FullScreenModal = () => {
                             }}>
                             <SubtitleIcon />
                             <AppText className="ml-[5px] font-ROBOTO_700 text-white text-[10px]">
-                              Audio/Subtitle
+                              CC
                             </AppText>
                           </TouchableOpacity>
                         </>

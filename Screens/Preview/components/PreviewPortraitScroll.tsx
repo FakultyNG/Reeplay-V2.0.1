@@ -28,7 +28,7 @@ const PreviewPortraitScroll = ({
         style={{flex: 1}}
         contentContainerStyle={{
           flexGrow: 1,
-          paddingBottom: Size.hp(20),
+          paddingBottom: Size.calcHeight(72),
           paddingTop: 2,
         }}
         showsVerticalScrollIndicator={false}>

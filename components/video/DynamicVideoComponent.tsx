@@ -191,10 +191,13 @@ const DynamicVideoComponent = forwardRef<VideoPlayerRef, VideoPlayerProps>(
       },
     }));
 
-    const sizeStyles = useMemo(() => {
+    const sizeStyles = useMemo<ViewStyle>(() => {
+      if (isFullscreen) {
+        return {width: '100%', height: '100%', alignSelf: 'center'};
+      }
       const ratio = videoHeight / videoWidth;
       return {height: width * ratio, width};
-    }, [videoWidth, videoHeight, width]);
+    }, [isFullscreen, videoWidth, videoHeight, width]);
 
     const _onStart = useCallback(() => {
       onStart?.();

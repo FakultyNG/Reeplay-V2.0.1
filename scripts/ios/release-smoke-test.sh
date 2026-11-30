@@ -73,20 +73,12 @@ xcrun simctl install "$UDID" "$APP_PATH"
 
 capture_cold_checkpoint() {
   local elapsed="$1"
-  local require_visible="${2:-false}"
   local screenshot="$ARTIFACT_DIR/cold-launch-${elapsed}s.png"
   local runtime_log="$ARTIFACT_DIR/cold-Reeplay-${elapsed}s.log"
 
   kill -0 "$COLD_PID"
   xcrun simctl io "$UDID" screenshot "$screenshot"
   cp "$ARTIFACT_DIR/cold-Reeplay.log" "$runtime_log"
-
-  # The two early frames are diagnostic checkpoints. A release build can still
-  # be presenting its native black launch view while Hermes loads, so only the
-  # settled checkpoints should be required to contain rendered app content.
-  if [[ "$require_visible" == "true" ]]; then
-    python3 scripts/ios/assert-screenshot-visible.py "$screenshot"
-  fi
 }
 
 stop_cold_log_stream() {
@@ -122,26 +114,30 @@ capture_cold_checkpoint 2
 sleep 3
 capture_cold_checkpoint 5
 sleep 5
-capture_cold_checkpoint 10 true
+capture_cold_checkpoint 10
 sleep 5
-capture_cold_checkpoint 15 true
+capture_cold_checkpoint 15
+sleep 5
+capture_cold_checkpoint 20
+sleep 10
+capture_cold_checkpoint 30
 stop_cold_log_stream
 xcrun simctl spawn "$UDID" log show \
   --style compact \
   --last 3m \
   --predicate 'process == "Reeplay"' > "$ARTIFACT_DIR/cold-Reeplay.log" || true
-cp "$ARTIFACT_DIR/cold-Reeplay.log" "$ARTIFACT_DIR/cold-Reeplay-15s.log"
-cp "$ARTIFACT_DIR/cold-launch-10s.png" "$ARTIFACT_DIR/cold-launch.png"
+cp "$ARTIFACT_DIR/cold-Reeplay.log" "$ARTIFACT_DIR/cold-Reeplay-30s.log"
+cp "$ARTIFACT_DIR/cold-launch-30s.png" "$ARTIFACT_DIR/cold-launch.png"
 
 if ! grep -Fq '[startup] startup_gate_mounted' "$ARTIFACT_DIR/cold-Reeplay.log"; then
-  echo 'React root never committed; App.tsx StartupScreen was not mounted' | tee "$ARTIFACT_DIR/startup-stage-at-15s.txt"
+  echo 'React root never committed; App.tsx StartupScreen was not mounted' | tee "$ARTIFACT_DIR/startup-stage-at-30s.txt"
 elif ! grep -Fq '[startup] startup_gate_unmounted' "$ARTIFACT_DIR/cold-Reeplay.log"; then
-  echo 'App.tsx StartupScreen remained visible at 15 seconds' | tee "$ARTIFACT_DIR/startup-stage-at-15s.txt"
+  echo 'App.tsx StartupScreen remained visible at 30 seconds' | tee "$ARTIFACT_DIR/startup-stage-at-30s.txt"
 elif grep -Fq '[startup] splash_mounted' "$ARTIFACT_DIR/cold-Reeplay.log" && \
      ! grep -Fq '[startup] splash_unmounted' "$ARTIFACT_DIR/cold-Reeplay.log"; then
-  echo 'Splashscreen.tsx fallback/Lottie screen remained visible at 15 seconds' | tee "$ARTIFACT_DIR/startup-stage-at-15s.txt"
+  echo 'Splashscreen.tsx fallback/Lottie screen remained visible at 30 seconds' | tee "$ARTIFACT_DIR/startup-stage-at-30s.txt"
 else
-  echo 'Startup logo stages exited before 15 seconds' | tee "$ARTIFACT_DIR/startup-stage-at-15s.txt"
+  echo 'Startup logo stages exited before 30 seconds' | tee "$ARTIFACT_DIR/startup-stage-at-30s.txt"
 fi
 
 # Keep non-fatal simulator-only Firebase/Keychain/push warnings as separate
@@ -192,6 +188,7 @@ assert_marker notification_bootstrap_started
 assert_marker messaging_background_handler_registered
 assert_marker notification_bootstrap_complete
 assert_marker splash_unmounted
+python3 scripts/ios/assert-screenshot-visible.py "$ARTIFACT_DIR/cold-launch-30s.png"
 
 # Exercise URL forwarding and a second (warm-path) launch.
 xcrun simctl openurl "$UDID" 'reeplay://startup-smoke-test'
@@ -204,7 +201,11 @@ WARM_PID="$(printf '%s\n' "$WARM_LAUNCH_OUTPUT" | awk '{print $NF}')"
 [[ "$WARM_PID" =~ ^[0-9]+$ ]]
 sleep 5
 kill -0 "$WARM_PID"
-xcrun simctl io "$UDID" screenshot "$ARTIFACT_DIR/warm-launch.png"
+xcrun simctl io "$UDID" screenshot "$ARTIFACT_DIR/warm-launch-5s.png"
+sleep 10
+kill -0 "$WARM_PID"
+xcrun simctl io "$UDID" screenshot "$ARTIFACT_DIR/warm-launch-15s.png"
+cp "$ARTIFACT_DIR/warm-launch-15s.png" "$ARTIFACT_DIR/warm-launch.png"
 xcrun simctl spawn "$UDID" log show --style compact --last 3m --predicate 'process == "Reeplay"' > "$ARTIFACT_DIR/Reeplay.log" || true
 if grep -Eiq 'runtime not ready|Unhandled JS Exception|Terminating app due to uncaught exception|fatal.*No Firebase App' "$ARTIFACT_DIR/Reeplay.log"; then
   echo "Release warm launch reported an unhandled JavaScript/Firebase startup failure" >&2

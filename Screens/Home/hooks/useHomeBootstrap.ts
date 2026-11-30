@@ -43,7 +43,9 @@ let accountLastFetchedAt = 0;
 
 export function useHomeBootstrap(isFullscreen: boolean) {
   const dispatch = useAppDispatch();
-  const [orientation, setOrientation] = useState<string | null>(null);
+  // Render Home immediately. Native orientation callbacks may initially report
+  // UNKNOWN/FACE-UP, which previously left the entire screen black.
+  const [orientation, setOrientation] = useState<string>(PORTRAIT);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [deferHeavyRows, setDeferHeavyRows] = useState(true);
   const loadInFlight = useRef<Promise<void> | null>(null);
@@ -147,15 +149,14 @@ export function useHomeBootstrap(isFullscreen: boolean) {
   }, [dispatch]);
 
   const checkOrientation = useCallback(() => {
+    setOrientation(PORTRAIT);
     Orientation.getOrientation(orient => {
       dispatch(setOrientations(orient));
 
       if (orient !== PORTRAIT) {
         Orientation.lockToPortrait();
-        checkOrientation();
-      } else {
-        setOrientation(orient);
       }
+      setOrientation(PORTRAIT);
     });
   }, [dispatch]);
 

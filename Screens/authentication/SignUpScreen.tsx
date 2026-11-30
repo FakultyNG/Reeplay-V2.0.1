@@ -1,7 +1,7 @@
 import {Keyboard, Platform, ScrollView, StatusBar, StyleSheet, View} from 'react-native';
 import React, {useEffect, useRef, useState} from 'react';
 import FastImage from 'react-native-fast-image';
-import {AppImage, AppText} from '@/components';
+import {AppText} from '@/components';
 import Size from '@/Utils/useResponsiveSize';
 import AuthFormComponent from './components/AuthFormComponent';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -34,7 +34,7 @@ const SignUpScreen = () => {
       showKeyboard.remove();
       hideKeyboard.remove();
     };
-  }, [Keyboard]);
+  }, []);
 
   return (
     <>
@@ -55,22 +55,11 @@ const SignUpScreen = () => {
           style={[styles.gradientStyles]}
         />
 
-        <AppImage
-          source={require('@/assets/images/authLogo.png')}
-          style={{
-            width: 300,
-            height: 200,
-            marginTop: Size.getHeight() < 668 ? 10 : 50 - bottom,
-            alignSelf: 'center',
-          }}
-          resizeMode='contain'
-        />
-
         <AppText
           style={{
-            marginTop: Size.getHeight() < 668 ? -30 : -24,
+            marginTop: Size.getHeight() < 668 ? 70 : Math.max(120, 145 - bottom),
           }}
-          className="font-MANROPE_600 text-white text-xl text-center -mt-3">
+          className="font-MANROPE_600 text-white text-xl text-center">
           Create an Account
         </AppText>
         <AppText className="text-base text-white font-MANROPE_400 text-center">

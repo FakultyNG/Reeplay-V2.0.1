@@ -62,7 +62,7 @@ export function usePreviewActions({
   const contentPrice = accessStatus
     ? 'Watch'
     : contentType === 'premium' || contentType === 'exclusive'
-      ? previewContent.type === 'series' ? 'Choose a season' : 'Checking price…'
+      ? previewContent.type === 'series' ? 'Choose a season' : ''
       : 'Watch';
 
   const handleFetchVodMeta = useCallback(async () => {

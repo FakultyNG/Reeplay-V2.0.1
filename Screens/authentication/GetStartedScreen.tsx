@@ -79,7 +79,11 @@ const GetStartedScreen = ({ handleFunc, screen }: { handleFunc?: () => void, scr
       // StatusBar during navigation updates on modern iOS, which allowed the
       // clock/battery and the "Back to TestFlight" breadcrumb to reappear.
       const entry = StatusBar.pushStackEntry({hidden: true, animated: false});
-      return () => StatusBar.popStackEntry(entry);
+      StatusBar.setHidden(true, 'none');
+      return () => {
+        StatusBar.popStackEntry(entry);
+        StatusBar.setHidden(false, 'none');
+      };
     }, []),
   );
 

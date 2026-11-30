@@ -1,5 +1,6 @@
 import {ActivityIndicator, Text, View} from 'react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import LinearGradient from 'react-native-linear-gradient';
 import {AppImage, AppText, AppView, TouchableOpacity} from '@/components';
 import {
   MiniPlayBtn,
@@ -48,10 +49,7 @@ const SeriesContent = ({vod, accessStatus, setFullscreenContent, makeFullscreen}
           const data = normalizeSeriesSeasons(res.data.data);
           setHasMore(data.length === SERIES_PAGE_SIZE);
 
-          if (replace && data[0]?._id) {
-            // An open first season makes loaded episodes immediately visible.
-            setExpandedSeasons(new Set([data[0]._id]));
-          }
+          if (replace) setExpandedSeasons(new Set());
 
           setSeasons(prev =>{
             const current = replace ? [] : prev;
@@ -160,17 +158,18 @@ const SeriesContent = ({vod, accessStatus, setFullscreenContent, makeFullscreen}
         {sections.map(section => {
           const isExpanded = expandedSeasons.has(section.seasonId);
           return (
-            <View key={section.seasonId} className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.035]">
+            <View key={section.seasonId} className="overflow-hidden rounded-[22px] border border-white/15 bg-[#101010]">
               <TouchableOpacity
                 onPress={() => toggleSection(section.seasonId)}
-                className="min-h-[64px] flex-row items-center justify-between px-4 py-3">
+                activeOpacity={0.78}
+                className="min-h-[76px] flex-row items-center justify-between px-4 py-3.5">
                 <View className="flex-1 flex-row items-center">
-                  <View className="mr-3 h-10 w-10 items-center justify-center rounded-xl bg-white/[0.07]">
-                    <AppText className="font-ROBOTO_700 text-white text-[14px]">{section.title}</AppText>
+                  <View className="mr-3.5 h-12 w-12 items-center justify-center rounded-2xl border border-red/40 bg-red/15">
+                    <AppText className="font-ROBOTO_700 text-red text-[16px]">{section.title}</AppText>
                   </View>
                   <View>
-                    <AppText className="font-ROBOTO_700 text-white text-[15px]">Season {section.title}</AppText>
-                    <AppText className="mt-0.5 font-ROBOTO_400 text-white/50 text-[11px]">
+                    <AppText className="font-ROBOTO_700 text-white text-[17px]">Season {section.title}</AppText>
+                    <AppText className="mt-1 font-ROBOTO_400 text-white/55 text-[12px]">
                       {section.data.length} {section.data.length === 1 ? 'episode' : 'episodes'}
                     </AppText>
                   </View>
@@ -185,11 +184,11 @@ const SeriesContent = ({vod, accessStatus, setFullscreenContent, makeFullscreen}
                     </AppText>
                   </TouchableOpacity>
                 ) : null}
-                <View style={{transform: [{rotateZ: isExpanded ? '0deg' : '-90deg'}]}}><OpenDropDwn /></View>
+                <View className="h-9 w-9 items-center justify-center rounded-full bg-white/[0.07]" style={{transform: [{rotateZ: isExpanded ? '0deg' : '-90deg'}]}}><OpenDropDwn /></View>
               </TouchableOpacity>
 
               {isExpanded ? (
-                <View className="gap-y-3 border-t border-white/[0.07] p-3">
+                <View className="gap-y-4 border-t border-white/[0.08] p-3.5">
                   {section.data.length === 0 ? (
                     <AppText className="py-5 text-center font-ROBOTO_400 text-white/55 text-[12px]">
                       No episodes have been added to this season yet.
@@ -338,65 +337,69 @@ const SeriesView = ({
       }
 
   return (
-    <AppView className="rounded-xl bg-black/25 p-2.5">
-      <View className="flex-row w-full">
-      {/* Player */}
-      <AppView className="w-[153px] h-[95px] items-center justify-center overflow-hidden rounded-[8px] relative">
+    <TouchableOpacity
+      disabled={!accessStatus || !videoURL}
+      onPress={handlePlay}
+      activeOpacity={0.82}
+      className="overflow-hidden rounded-[20px] border border-white/15 bg-[#171717]">
+      <View className="relative h-[190px] w-full overflow-hidden">
         <AppImage
           source={{uri: vod.landscapePhoto || vod.portraitPhoto}}
           style={{width: '100%', height: '100%'}}
           resizeMode="cover"
         />
+        <LinearGradient
+          colors={['rgba(0,0,0,0.04)', 'rgba(0,0,0,0.3)', 'rgba(0,0,0,0.96)']}
+          locations={[0, 0.42, 1]}
+          style={{position: 'absolute', top: 0, right: 0, bottom: 0, left: 0}}
+        />
 
-        <TouchableOpacity
-        disabled={!accessStatus || !videoURL}
-          onPress={handlePlay}
-          className="absolute z-30 w-8 h-8 items-center justify-center rounded-full bg-black/60">
-          {!accessStatus ? <LockWhite /> : <MiniPlayBtn />}
-        </TouchableOpacity>
-      </AppView>
-      {/* details */}
-      <AppView className="ml-3 flex-row flex-1 justify-between">
-        <AppView className="mt-2 flex-1">
-          <AppView className="flex-row items-center">
-            <AppText className="mr-2 rounded bg-white/10 px-1.5 py-0.5 font-ROBOTO_700 text-[10px] text-white/75">
-              S{seasonNumber} E{item.episodeNumber}
+        <View className="absolute left-3.5 right-3.5 top-3.5 flex-row items-start justify-between">
+          <View className="rounded-full bg-red px-3 py-1.5">
+            <AppText className="font-ROBOTO_700 text-[11px] text-white">
+              S{seasonNumber} · EPISODE {item.episodeNumber}
             </AppText>
-            <AppText numberOfLines={1} className="flex-1 font-ROBOTO_700 text-[13px] text-white">
-              {item.title}
-            </AppText>
-          </AppView>
+          </View>
+          <View className="flex-row items-center gap-x-2">
+            <View className="h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/65">
+              {!accessStatus ? <LockWhite /> : <MiniPlayBtn />}
+            </View>
+            <TouchableOpacity
+              disabled={isDownloading || isDownloaded || !accessStatus}
+              onPress={event => {
+                event.stopPropagation();
+                void handleDownload();
+              }}
+              className={`h-10 min-w-10 items-center justify-center rounded-full border border-white/20 bg-black/65 px-2 ${
+                isDownloading || isDownloaded || !accessStatus ? 'opacity-50' : ''
+              }`}>
+              {isDownloaded ? <DownloadedCompleteIcon /> : <PreviewDownloadIcon />}
+              {isDownloading ? (
+                <Text className="mt-0.5 text-center font-ROBOTO_700 text-[8px] text-white">
+                  {downloadPercentage}%
+                </Text>
+              ) : null}
+            </TouchableOpacity>
+          </View>
+        </View>
 
-          <AppText numberOfLines={2} className="max-w-[95%] mt-[7px] font-ROBOTO_400 text-[11px] leading-[16px] text-white/55">
-            {item.description}
+        <View className="absolute bottom-0 left-0 right-0 px-4 pb-4">
+          <AppText numberOfLines={1} className="font-ROBOTO_700 text-[18px] text-white">
+            {item.title || `Episode ${item.episodeNumber}`}
           </AppText>
-          <TouchableOpacity
-            disabled={!accessStatus || !videoURL}
-            onPress={handlePlay}
-            className="mt-2 self-start rounded-full bg-white/10 px-3 py-1.5">
-            <AppText className="font-ROBOTO_700 text-[10px] text-white">
-              {!accessStatus ? 'Locked' : item.durationWatched && item.durationWatched > 5 ? 'Resume' : 'Play episode'}
+          {item.description ? (
+            <AppText numberOfLines={2} className="mt-1.5 font-ROBOTO_400 text-[12px] leading-[17px] text-white/70">
+              {item.description}
             </AppText>
-          </TouchableOpacity>
-        </AppView>
-
-        {/* Button */}
-        <TouchableOpacity
-          style={{alignContent: 'center', alignSelf: 'center'}}
-          disabled={isDownloading || isDownloaded || !accessStatus}
-          onPress={handleDownload}
-          className="ml-1.5 w-9 justify-center items-center">
-            {isDownloaded ? 
-            <DownloadedCompleteIcon />
-            :
-          <PreviewDownloadIcon />
-            }
-          {isDownloading && <Text className='font-ROBOTO_400 text-white text-sm text-center my-[2px]'>{downloadPercentage}%</Text>}
-          
-        </TouchableOpacity>
-      </AppView>
+          ) : null}
+          {item.durationWatched && item.durationWatched > 5 ? (
+            <AppText className="mt-2 font-ROBOTO_700 text-[10px] uppercase tracking-[1px] text-red">
+              Continue watching
+            </AppText>
+          ) : null}
+        </View>
       </View>
-    </AppView>
+    </TouchableOpacity>
   );
 };
 

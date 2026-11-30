@@ -10,6 +10,37 @@ import ToastNotification from '@/components/ToastNotifications';
 
 type Target = {videoId: string; seasonId?: string};
 
+const productConfigCache = new Map<string, StoreProductConfig>();
+const productConfigRequests = new Map<string, Promise<StoreProductConfig>>();
+const displayPriceCache = new Map<string, string>();
+
+const targetCacheKey = (target: Target) =>
+  `${Platform.OS}:${target.videoId}:${target.seasonId ?? ''}`;
+
+async function loadProductConfig(target: Target) {
+  const key = targetCacheKey(target);
+  const cached = productConfigCache.get(key);
+  if (cached) return cached;
+
+  const inFlight = productConfigRequests.get(key);
+  if (inFlight) return inFlight;
+
+  const request = getStoreProduct(target.videoId, target.seasonId).then(response => {
+    if (!response.ok || !response.data) {
+      throw new Error(response.data?.message || 'Store pricing is unavailable');
+    }
+    const config = response.data.data;
+    productConfigCache.set(key, config);
+    return config;
+  });
+  productConfigRequests.set(key, request);
+  try {
+    return await request;
+  } finally {
+    productConfigRequests.delete(key);
+  }
+}
+
 export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
   const [config, setConfig] = useState<StoreProductConfig | null>(null);
   const [displayPrice, setDisplayPrice] = useState('');
@@ -59,30 +90,60 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
   });
 
   const load = useCallback(async (target: Target, launch = false) => {
+    const cacheKey = targetCacheKey(target);
+    const cachedPrice = displayPriceCache.get(cacheKey);
+    setDisplayPrice(cachedPrice ?? '');
+
     if (!connected) {
-      ToastNotification('info', 'Connecting to the app store. Please try again.');
+      if (launch) {
+        ToastNotification('info', 'Connecting to the app store. Please try again.');
+      }
       return;
     }
     setBusy(launch);
-    const response = await getStoreProduct(target.videoId, target.seasonId);
-    if (!response.ok || !response.data) {
+    let nextConfig: StoreProductConfig;
+    try {
+      nextConfig = await loadProductConfig(target);
+    } catch (error) {
       setBusy(false);
-      ToastNotification('error', response.data?.message || 'Store pricing is unavailable');
+      if (launch) {
+        ToastNotification(
+          'error',
+          error instanceof Error ? error.message : 'Store pricing is unavailable',
+        );
+      }
       return;
     }
-    const nextConfig = response.data.data;
     const productId = Platform.OS === 'ios' ? nextConfig.products.apple : nextConfig.products.google;
     setConfig(nextConfig);
     pendingRef.current = {...target, productId};
     launchRef.current = launch;
+
+    const existingProduct = products.find(item => item.id === productId);
+    if (existingProduct) {
+      displayPriceCache.set(cacheKey, existingProduct.displayPrice);
+      setDisplayPrice(existingProduct.displayPrice);
+      if (launch) {
+        launchRef.current = false;
+        await requestPurchase({
+          type: 'in-app',
+          request: {
+            apple: {sku: productId, appAccountToken: nextConfig.accountTokens.apple},
+            google: {skus: [productId], obfuscatedAccountId: nextConfig.accountTokens.google},
+          },
+        });
+      }
+      return;
+    }
     await fetchProducts({skus: [productId], type: 'in-app'});
-  }, [connected, fetchProducts]);
+  }, [connected, fetchProducts, products, requestPurchase]);
 
   useEffect(() => {
     const pending = pendingRef.current;
     if (!pending) return;
     const product = products.find(item => item.id === pending.productId);
     if (!product) return;
+    displayPriceCache.set(targetCacheKey(pending), product.displayPrice);
     setDisplayPrice(product.displayPrice);
     if (!launchRef.current) return;
     launchRef.current = false;

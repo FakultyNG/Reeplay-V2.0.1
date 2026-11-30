@@ -1,9 +1,7 @@
 import {
-  Platform,
   Pressable,
   StatusBar,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
@@ -11,8 +9,6 @@ import React, {useEffect, useState} from 'react';
 import FastImage from 'react-native-fast-image';
 import {
   AppButton,
-  AppHeader,
-  AppImage,
   AppText,
   AppView,
   OTPInput,
@@ -41,7 +37,6 @@ export const hasAtLeast1Number = /^(?=.*\d).+$/;
 const ResetPassword = () => {
   const {navigate} = useNavigation<AuthParamsNavigator>();
   const [isShowModal, setIsShowModal] = useState<boolean>(false);
-  const [loading, setLoading] = useState<boolean>(false);
   const [step, setStep] = useState<string>('email');
   const [otp, setOtp] = useState('');
   const [email, setEmail] = useState<string>('');
@@ -62,7 +57,6 @@ const ResetPassword = () => {
     //Auth endpoint
     const res = await resendToken({email});
     if (res.ok) {
-      setLoading(false);
     }
   }
 
@@ -113,20 +107,10 @@ const ResetPassword = () => {
             style={[styles.gradientStyles]}
           />
 
-          <AppImage
-            source={require('@/assets/images/authLogo.png')}
-            style={{
-              width: 300,
-              height: 200,
-              marginTop: 50,
-            }}
-            resizeMode='contain'
-          />
-
           <View
             style={{
               paddingHorizontal: Size.calcHeight(20),
-              marginTop: 12,
+              marginTop: Size.getHeight() < 668 ? 80 : 150,
               width: '100%',
             }}>
             <AuthFormComponent
@@ -334,7 +318,7 @@ export const NewPasswords = ({setStep, otp, email}: PasswordProps) => {
           setMsg(res.data.message.split(':')[1]);
           navigate(routes.LOGIN_SCREEN);
         }
-      } catch (error) {
+      } catch {
       } finally {
         setLoading(false);
       }

@@ -38,7 +38,6 @@ const Splashscreen = () => {
   const setIsSessionExpired = useAppPersistStore(s => s.setIsSessionExpired);
   const hasNavigated = useRef(false);
   const splashDeadlineReached = useRef(false);
-  const [animationLoaded, setAnimationLoaded] = useState(false);
   const [showStaticIcon, setShowStaticIcon] = useState(Platform.OS === 'ios');
   const animationLoadedRef = useRef(false);
   const animationStartedRef = useRef(false);
@@ -179,18 +178,11 @@ const Splashscreen = () => {
   return (
     <View style={[styles.center, styles.container]}>
       <StatusBar hidden />
-      {(Platform.OS === 'ios' ? showStaticIcon : !animationLoaded) && (
+      {Platform.OS === 'ios' && showStaticIcon && (
         <Image
-          source={
-            Platform.OS === 'ios'
-              ? iosLaunchIcon
-              : require('@/assets/images/smallLogo.png')
-          }
+          source={iosLaunchIcon}
           resizeMode="contain"
-          style={[
-            styles.fallbackLogo,
-            Platform.OS === 'ios' && styles.iosFallbackLogo,
-          ]}
+          style={[styles.fallbackLogo, styles.iosFallbackLogo]}
         />
       )}
       <LottieView
@@ -204,7 +196,6 @@ const Splashscreen = () => {
         onAnimationLoaded={() => {
           recordStartupStage('splash_animation_loaded');
           animationLoadedRef.current = true;
-          setAnimationLoaded(true);
           if (
             Platform.OS === 'ios' &&
             Date.now() - getIOSLaunchIconVisibleAt() >= IOS_STATIC_ICON_MIN_MS

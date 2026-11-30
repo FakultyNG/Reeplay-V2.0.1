@@ -1,6 +1,6 @@
 import { Platform, StyleSheet, View } from 'react-native';
 import React, { memo } from 'react';
-import { AppImage, AppView, TouchableOpacity } from '@/components';
+import { AppView, TouchableOpacity } from '@/components';
 import Size from '@/Utils/useResponsiveSize';
 import { HamBurger, SearchIcon } from '@/assets/icons';
 import { useNavigation } from '@react-navigation/native';
@@ -42,7 +42,6 @@ const Header = ({ scrollY, isCast }: HeaderProps) => {
 
       {!isCast && (
         <>
-          <AppImage source={require('@/assets/images/smallLogo.png')} />
           <TouchableOpacity
             onPress={() => navigate(routes.SEARCH_SCREEN)}
             style={{

@@ -208,7 +208,7 @@ const PreviewScreen = ({
 
           {!isFullscreen && (
             <>
-              <AppView className="h-full">
+              <AppView style={{flex: 1}}>
                 <PreviewTitleBar
                   previewContent={previewContent}
                   loading={loading}
@@ -278,7 +278,7 @@ const PreviewScreen = ({
                       contentType={contentType}
                       contentPrice={
                         !accessStatus && previewContent.type !== 'series'
-                          ? storeDisplayPrice || 'Checking price…'
+                          ? storeDisplayPrice
                           : contentPrice
                       }
                       seeMore={seeMore}

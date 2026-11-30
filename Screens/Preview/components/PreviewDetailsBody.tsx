@@ -50,14 +50,11 @@ const PreviewDetailsBody = ({
   setFullscreenContent,
 }: Props) => {
   const isAndroid = Platform.OS === 'android';
-  const seeMoreThreshold = isAndroid ? 130 : 20;
-  const showSeeMore = isAndroid
-    ? previewContent.description.length > seeMoreThreshold && !seeMore
-    : previewContent.description.length > seeMoreThreshold;
+  const seeMoreThreshold = 130;
+  const showSeeMore =
+    previewContent.description.length > seeMoreThreshold && !seeMore;
 
-  const downloadDisabled = isAndroid
-    ? isDownloaded || isDownloading || !accessStatus
-    : isDownloaded;
+  const downloadDisabled = isDownloaded || isDownloading || !accessStatus;
 
   return (
     <AppView className="px-5">
@@ -67,17 +64,11 @@ const PreviewDetailsBody = ({
           {previewContentType[content]}
         </AppText>
         <View
-          key={isAndroid ? previewContent.description.length : undefined}
-          className={
-            isAndroid
-              ? 'mt-2 flex-col items-center justify-center'
-              : undefined
-          }>
+          key={previewContent.description.length}
+          className="mt-2 w-full flex-col items-center justify-center">
           <AppText
             {...(!seeMore && {numberOfLines: 2})}
-            className={`text-center font-ROBOTO_400 text-white text-xs ${
-              isAndroid ? '' : 'flex-1'
-            }`}>
+            className="text-center font-ROBOTO_400 text-white text-xs leading-[18px]">
             {previewContent.description}
           </AppText>
           {showSeeMore && (
@@ -96,21 +87,17 @@ const PreviewDetailsBody = ({
             <View>
               <TouchableOpacity
                 disabled={downloadDisabled}
-                style={
-                  !isAndroid
-                    ? {opacity: isDownloaded ? 0.4 : 1}
-                    : undefined
-                }
+                style={{opacity: downloadDisabled ? 0.35 : 1}}
                 className={`absolute right-2 z-20 items-center ${
                   isAndroid && downloadDisabled ? 'opacity-35' : ''
                 }`}
                 onPress={onDownload}>
-                {isAndroid && isDownloaded ? (
+                {isDownloaded ? (
                   <DownloadedCompleteIcon />
                 ) : (
                   <>
                     <PreviewDownloadIcon />
-                    {isAndroid && isDownloading && (
+                    {isDownloading && (
                       <Text className="font-ROBOTO_400 text-white text-sm text-center my-[2px]">
                         {downloadPercentage}%
                       </Text>

@@ -1,6 +1,6 @@
-import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
+import {FlatList, Pressable, StyleSheet} from 'react-native';
 import React, {useState} from 'react';
-import {AppHeader, AppImage, AppScreen, AppText, AppView} from '@/components';
+import {AppHeader, AppScreen, AppText, AppView} from '@/components';
 import colors from '@/configs/colors';
 
 const suggestive_Lan = ['English (US)'];
@@ -13,9 +13,6 @@ const LanguageScreen = () => {
   return (
     <AppScreen containerStyle={{paddingTop: 10, position: 'relative'}}>
       <AppHeader />
-      <AppView className="absolute -z-[10px] -top-[70px] w-full items-center">
-        <AppImage source={require('@/assets/images/Logo_L.png')} className="" />
-      </AppView>
       <AppText className="font-LEXEND_700 text-white text-lg mt-9 mb-4">
         Language
       </AppText>
@@ -49,7 +46,7 @@ const LanguageScreen = () => {
         data={[]}
         keyExtractor={(_, index) => index.toString()}
         showsVerticalScrollIndicator={false}
-        renderItem={({item, index}) => {
+        renderItem={({index}) => {
           const show = activeIndx === index;
           return (
             <AppView style={styles.center} className="mb-4">

@@ -112,18 +112,13 @@ const StartupScreen = () => {
         barStyle="light-content"
         backgroundColor="#000"
       />
-      <Image
-        source={
-          Platform.OS === 'ios'
-            ? iosLaunchIcon
-            : require('@/assets/images/smallLogo.png')
-        }
-        resizeMode="contain"
-        style={[
-          startupStyles.logo,
-          Platform.OS === 'ios' && startupStyles.iosLogo,
-        ]}
-      />
+      {Platform.OS === 'ios' ? (
+        <Image
+          source={iosLaunchIcon}
+          resizeMode="contain"
+          style={[startupStyles.logo, startupStyles.iosLogo]}
+        />
+      ) : null}
     </View>
   );
 };
@@ -658,10 +653,6 @@ function App(): React.JSX.Element {
         <SafeAreaProvider style={{flex:1}}>
         <StatusBar
           barStyle="light-content"
-          hidden={
-            Platform.OS === 'ios' &&
-            currentRouteName === routes.GET_STARTED_SCREEN
-          }
           animated={false}
         />
         <NavigationContainer

@@ -75,7 +75,10 @@ export interface IVODContent {
     enagements: number
     landscapePhoto: string;
     portraitPhoto: string
+    cardPortraitPhoto?: string;
+    showCardDetails?: boolean;
     viewsCount: number;
+    commentsCount?: number;
     vidClass: string;
     isReeplayOriginal?: boolean;
     releaseDate: string;

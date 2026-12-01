@@ -76,6 +76,26 @@ def enableProguardInReleaseBuilds = true
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+def releaseSigningProperties = new Properties()
+def releaseSigningPropertiesFile = rootProject.file('key.properties')
+if (releaseSigningPropertiesFile.exists()) {
+    releaseSigningPropertiesFile.withInputStream { releaseSigningProperties.load(it) }
+}
+
+def releaseStoreFile = System.getenv('CM_KEYSTORE_PATH') ?: releaseSigningProperties.getProperty('storeFile')
+def releaseStorePassword = System.getenv('CM_KEYSTORE_PASSWORD') ?: releaseSigningProperties.getProperty('storePassword')
+def releaseKeyAlias = System.getenv('CM_KEY_ALIAS') ?: releaseSigningProperties.getProperty('keyAlias')
+def releaseKeyPassword = System.getenv('CM_KEY_PASSWORD') ?: releaseSigningProperties.getProperty('keyPassword')
+def isReleaseBuild = gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') }
+def isStagingBranch = System.getenv('CM_BRANCH') == 'staging'
+def codePushDeploymentKey = System.getenv('CODEPUSH_DEPLOYMENT_KEY') ?: (isStagingBranch
+    ? 'XFbmY9ES-q5vUy1Hj7f18hKa1R8u41didEHO7l'
+    : 'Xod-znF8njGCZyc-6JifPQZpt3QR41didEHO7l')
+
+if (isReleaseBuild && [releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword].any { !it }) {
+    throw new GradleException('Release signing is not configured. Add the Codemagic Android signing identity or android/key.properties locally.')
+}
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -88,6 +108,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 5
         versionName "1.0.4"
+        resValue "string", "CodePushDeploymentKey", codePushDeploymentKey
     }
     signingConfigs {
         debug {
@@ -98,10 +119,12 @@ android {
         }
 
         release {
-            storeFile file('test')
-            storePassword '123456789'
-            keyAlias 'test'
-            keyPassword '123456789'
+            if (releaseStoreFile) {
+                storeFile file(releaseStoreFile)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
         }
     }
     packaging {
@@ -153,3 +176,5 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+apply from: "../../node_modules/@revopush/react-native-code-push/android/codepush.gradle"

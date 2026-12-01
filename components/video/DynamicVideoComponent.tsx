@@ -206,12 +206,12 @@ const DynamicVideoComponent = forwardRef<VideoPlayerRef, VideoPlayerProps>(
       setTimeout(() => videoRef.current?.onStart(), 0);
     }, [onStart]);
 
-    async function removeWatched(_id: string) {
+    const removeWatched = useCallback(async (_id: string) => {
       const res = await deleteContinueWatchingById(_id);
       if (res.ok) {
         dispatch(removeContinueWatchingById(_id));
       }
-    }
+    }, [dispatch]);
 
     const _onEnd = useCallback(() => {
       onEnd?.();
@@ -225,7 +225,13 @@ const DynamicVideoComponent = forwardRef<VideoPlayerRef, VideoPlayerProps>(
           removeWatched(props.contentData.watchedDocumentId);
         }
       }
-    }, [onEnd, endWithThumbnail, endThumbnail, props.contentData.watchedDocumentId]);
+    }, [
+      endThumbnail,
+      endWithThumbnail,
+      onEnd,
+      props.contentData.watchedDocumentId,
+      removeWatched,
+    ]);
 
     const onLayout = useCallback((event: LayoutChangeEvent) => {
       const {width: containerWidth} = event.nativeEvent.layout;
@@ -243,6 +249,16 @@ const DynamicVideoComponent = forwardRef<VideoPlayerRef, VideoPlayerProps>(
         ? [handleGoBackFunc ? handleGoBackFunc() : onToggleFullScreen()]
         : goBack(),
     );
+
+    const closePlayer = useCallback(() => {
+      if (handleGoBackFunc) {
+        handleGoBackFunc();
+      } else if (isFullscreen) {
+        onToggleFullScreen();
+      } else {
+        goBack();
+      }
+    }, [goBack, handleGoBackFunc, isFullscreen, onToggleFullScreen]);
 
     return (
       <View onLayout={onLayout} style={[customStyles.wrapper, {flex: 1}]}>
@@ -262,14 +278,13 @@ const DynamicVideoComponent = forwardRef<VideoPlayerRef, VideoPlayerProps>(
                 customStylesPlayArrow={customStyles.playArrow}
                 isFullscreen={isFullscreen}
               />
-              {isFullscreen && (
+              {(isFullscreen || hasEnded) && (
                 <TouchableOpacity
-                  onPress={() =>
-                    handleGoBackFunc
-                      ? handleGoBackFunc()
-                      : onToggleFullScreen()
-                  }
-                  className="absolute top-5 right-10">
+                  accessibilityRole="button"
+                  accessibilityLabel="Close player"
+                  hitSlop={14}
+                  onPress={closePlayer}
+                  style={styles.endedCloseButton}>
                   <BigClose />
                 </TouchableOpacity>
               )}
@@ -309,5 +324,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'black',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  endedCloseButton: {
+    position: 'absolute',
+    top: 14,
+    right: 18,
+    zIndex: 1001,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

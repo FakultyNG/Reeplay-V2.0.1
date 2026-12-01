@@ -11,7 +11,7 @@ import LottieView from 'lottie-react-native';
 import {useAppDispatch, useAppSelector} from '@/Hooks/reduxHook';
 import {selectUser, setCredentials, setWalletInfo} from '@/store/slices/userSlice';
 import {ISubscription} from '@/types/api/subscription.types';
-import {FLUTTERWAVE_PUBLIC_KEY, PAYSTACK_PK} from '@env';
+import {FLUTTERWAVE_PUBLIC_KEY} from '@env';
 import {createSubscription} from '@/api/subscription.api';
 import {
   handleAuthorizedPayment,
@@ -21,7 +21,6 @@ import {
   walletBalance,
 } from '@/api/payment.api';
 import {getProfileDetails} from '@/api/profile.api';
-import { Paystack } from 'react-native-paystack-webview';
 import ToastNotification from '@/components/ToastNotifications';
 import Size from '@/Utils/useResponsiveSize';
 import { MenuNavigatorParams } from '@/navigation/AppStack';

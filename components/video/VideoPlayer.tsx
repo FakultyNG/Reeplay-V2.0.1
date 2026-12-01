@@ -63,6 +63,7 @@ import {
   queueAnalyticsEvent,
   type AnalyticsContentType,
 } from '@/api/analytics.api';
+import {useNavigation} from '@react-navigation/native';
 
 /** Single linear pre-roll (one ad). Avoids VMAP pods that stack multiple ads per break. */
 export const SINGLE_AD_TAG =
@@ -136,6 +137,7 @@ type RenderVideoProps = Pick<
 
 export const RenderVideo = forwardRef<VideoInternalRef, RenderVideoProps>(
   (props, ref) => {
+    const navigation = useNavigation();
     const analyticsSessionRef = useRef(analyticsId('play'));
     const analyticsStartedRef = useRef(false);
     const lastAnalyticsPositionRef = useRef(0);
@@ -160,6 +162,7 @@ export const RenderVideo = forwardRef<VideoInternalRef, RenderVideoProps>(
     onToggleFullScreen,
     isFullscreen,
     isSaveProgress,
+    handleGoBackFunc,
     ...rest
   } = props;
 
@@ -969,6 +972,18 @@ if(isSaveProgress) {
     setReloadKey(value => value + 1);
   }, []);
 
+  const exitPlayer = useCallback(() => {
+    setIsPlaying(false);
+    videoRef.current?.pause();
+    if (handleGoBackFunc) {
+      handleGoBackFunc();
+    } else if (isFullscreen) {
+      onToggleFullScreen();
+    } else {
+      navigation.goBack();
+    }
+  }, [handleGoBackFunc, isFullscreen, navigation, onToggleFullScreen]);
+
   /* ---------------- IMPERATIVE ---------------- */
   // If you want, you can still use useImperativeHandle inside parent
   useImperativeHandle(ref, () => ({
@@ -1198,13 +1213,22 @@ useEffect(() =>{
       {!isAdPlaying && playbackError ? (
         <View style={styles.playbackError}>
           <Text style={styles.playbackErrorText}>{playbackError}</Text>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Retry video playback"
-            onPress={retryPlayback}
-            style={styles.retryButton}>
-            <Text style={styles.retryButtonText}>Retry</Text>
-          </TouchableOpacity>
+          <View style={styles.playbackErrorActions}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Close player"
+              onPress={exitPlayer}
+              style={styles.closeErrorButton}>
+              <Text style={styles.closeErrorButtonText}>Close</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Retry video playback"
+              onPress={retryPlayback}
+              style={styles.retryButton}>
+              <Text style={styles.retryButtonText}>Try again</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       ) : null}
 
@@ -1231,7 +1255,7 @@ useEffect(() =>{
               onToggleFullScreen={onToggleFullScreen}
               setIsPlaying={setIsPlaying}
               showControls={showControls}
-              handleGoBackFunc={rest.handleGoBackFunc}
+              handleGoBackFunc={handleGoBackFunc}
               subtitleTracks={subtitlesEnabled ? subtitle : []}
               selectedSubtitleIndex={selectedSubtitleIndex}
               onSelectSubtitle={handleSelectSubtitle}
@@ -1291,8 +1315,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   retryButton: {
-    marginTop: 16,
-    minWidth: 96,
+    minWidth: 112,
     minHeight: 42,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1301,6 +1324,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
   },
   retryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  playbackErrorActions: {
+    marginTop: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  closeErrorButton: {
+    minWidth: 104,
+    minHeight: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 21,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.62)',
+    backgroundColor: 'rgba(18,18,18,0.82)',
+    paddingHorizontal: 22,
+  },
+  closeErrorButtonText: {
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',

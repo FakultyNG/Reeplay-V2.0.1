@@ -28,12 +28,19 @@ build/
 .idea
 .gradle
 local.properties
+key.properties
 *.iml
 *.hprof
 .cxx/
 *.keystore
 !debug.keystore
+android/app/test
 .kotlin/
+
+# Runtime configuration must be supplied locally or by CI.
+.env
+.env.*
+!.env.example
 
 # node.js
 #

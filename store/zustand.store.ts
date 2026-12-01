@@ -41,11 +41,8 @@ export const appPersistStorage = createMMKV({
   encryptionKey: MMKV_ENCRYPTION_KEY,
 });
 
-export const useAppPersistStore = create<
-  AppPersistStore,
-  [['zustand/persist', AppPersistStore]]
->(
-  persist(
+export const useAppPersistStore = create<AppPersistStore>()(
+  persist<AppPersistStore, [], [], AppPersistStoreState>(
     (set, get) => ({
       userDetails: undefined,
       isSessionExpired: false,

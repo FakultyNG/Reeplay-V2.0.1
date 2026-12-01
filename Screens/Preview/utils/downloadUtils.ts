@@ -1,7 +1,6 @@
 import * as Keychain from 'react-native-keychain';
 import Aes from 'react-native-aes-crypto';
 import RNFS from 'react-native-fs';
-import { AES_CREDENTIALS_KEY } from '@env';
 
 type DownloadWithProgressParams = {
   url: string;
@@ -50,10 +49,11 @@ export const generateAESKeys = async () => {
 
 
 const AES_KEYCHAIN_SERVICE = 'com.reeplay.aes';
+const AES_KEYCHAIN_USERNAME = 'reeplay-download-keys';
 
 export const saveAESKeys = async (key: string, iv: string) => {
   const credentials = JSON.stringify({ key, iv });
-  await Keychain.setGenericPassword(AES_CREDENTIALS_KEY, credentials, {
+  await Keychain.setGenericPassword(AES_KEYCHAIN_USERNAME, credentials, {
     service: AES_KEYCHAIN_SERVICE,
     accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
   });
@@ -67,10 +67,10 @@ export const getAESKeys = async (): Promise<{ key: string; iv: string } | null> 
 
   if (!result) {
     const legacy = await Keychain.getGenericPassword();
-    if (legacy && legacy.username === AES_CREDENTIALS_KEY) {
+    if (legacy && legacy.username === AES_KEYCHAIN_USERNAME) {
       result = legacy;
       try {
-        await Keychain.setGenericPassword(AES_CREDENTIALS_KEY, legacy.password, {
+        await Keychain.setGenericPassword(AES_KEYCHAIN_USERNAME, legacy.password, {
           service: AES_KEYCHAIN_SERVICE,
           accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
         });
@@ -80,7 +80,7 @@ export const getAESKeys = async (): Promise<{ key: string; iv: string } | null> 
     }
   }
 
-  if (result && result.username === AES_CREDENTIALS_KEY) {
+  if (result && result.username === AES_KEYCHAIN_USERNAME) {
     try {
       return JSON.parse(result.password);
     } catch {

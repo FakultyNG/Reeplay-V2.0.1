@@ -1,24 +1,44 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {Platform} from 'react-native';
-import {finishTransaction as finishStoreTransaction, Purchase, useIAP} from 'react-native-iap';
+import {AppState, Platform} from 'react-native';
+import {
+  fetchProducts as fetchStoreProducts,
+  finishTransaction as finishStoreTransaction,
+  getStorefront,
+  Purchase,
+  useIAP,
+} from 'react-native-iap';
 import {
   getStoreProduct,
   StoreProductConfig,
   verifyStorePurchase,
 } from '@/api/payment.api';
 import ToastNotification from '@/components/ToastNotifications';
+import {
+  normalizeStorefront,
+  storePriceCacheKey,
+  StorePriceTarget,
+} from '@/Utils/storePricing';
 
-type Target = {videoId: string; seasonId?: string};
+type Target = StorePriceTarget;
 
 const productConfigCache = new Map<string, StoreProductConfig>();
 const productConfigRequests = new Map<string, Promise<StoreProductConfig>>();
 const displayPriceCache = new Map<string, string>();
 
-const targetCacheKey = (target: Target) =>
-  `${Platform.OS}:${target.videoId}:${target.seasonId ?? ''}`;
+const productConfigKey = (target: Target) =>
+  `${target.videoId}:${target.seasonId ?? ''}`;
+
+const currentStorefront = async () => {
+  if (Platform.OS !== 'ios') return Platform.OS;
+  try {
+    return normalizeStorefront(await getStorefront());
+  } catch {
+    return 'UNKNOWN';
+  }
+};
 
 async function loadProductConfig(target: Target) {
-  const key = targetCacheKey(target);
+  const key = productConfigKey(target);
   const cached = productConfigCache.get(key);
   if (cached) return cached;
 
@@ -42,11 +62,10 @@ async function loadProductConfig(target: Target) {
 }
 
 export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
-  const [config, setConfig] = useState<StoreProductConfig | null>(null);
   const [displayPrice, setDisplayPrice] = useState('');
   const [busy, setBusy] = useState(false);
   const pendingRef = useRef<(Target & {productId: string}) | null>(null);
-  const launchRef = useRef(false);
+  const [storefrontRefresh, setStorefrontRefresh] = useState(0);
 
   const onPurchaseSuccess = useCallback(async (purchase: Purchase) => {
     const pending = pendingRef.current;
@@ -69,28 +88,37 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
       ToastNotification('error', error instanceof Error ? error.message : 'Purchase verification failed');
     } finally {
       pendingRef.current = null;
-      launchRef.current = false;
       setBusy(false);
     }
   }, [onGranted]);
 
-  const {
-    connected,
-    products,
-    fetchProducts,
-    requestPurchase,
-  } = useIAP({
+  const {connected, requestPurchase} = useIAP({
     onPurchaseSuccess,
     onPurchaseError: error => {
       if (error.code !== 'user-cancelled') ToastNotification('error', error.message);
       pendingRef.current = null;
-      launchRef.current = false;
       setBusy(false);
     },
   });
 
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', nextState => {
+      if (nextState !== 'active') return;
+      setDisplayPrice('');
+      setStorefrontRefresh(value => value + 1);
+    });
+    return () => subscription.remove();
+  }, []);
+
   const load = useCallback(async (target: Target, launch = false) => {
-    const cacheKey = targetCacheKey(target);
+    // Re-reading the storefront is important on iOS: Apple localizes products
+    // by App Store account storefront, not by IP address or device locale.
+    const storefront = await currentStorefront();
+    const cacheKey = `${storePriceCacheKey(
+      Platform.OS,
+      target,
+      storefront,
+    )}:refresh-${storefrontRefresh}`;
     const cachedPrice = displayPriceCache.get(cacheKey);
     setDisplayPrice(cachedPrice ?? '');
 
@@ -115,46 +143,44 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
       return;
     }
     const productId = Platform.OS === 'ios' ? nextConfig.products.apple : nextConfig.products.google;
-    setConfig(nextConfig);
-    pendingRef.current = {...target, productId};
-    launchRef.current = launch;
-
-    const existingProduct = products.find(item => item.id === productId);
-    if (existingProduct) {
-      displayPriceCache.set(cacheKey, existingProduct.displayPrice);
-      setDisplayPrice(existingProduct.displayPrice);
-      if (launch) {
-        launchRef.current = false;
-        await requestPurchase({
-          type: 'in-app',
-          request: {
-            apple: {sku: productId, appAccountToken: nextConfig.accountTokens.apple},
-            google: {skus: [productId], obfuscatedAccountId: nextConfig.accountTokens.google},
-          },
-        });
+    try {
+      // Query the native store directly. useIAP merges products by ID, which can
+      // retain the old localized Product after the user changes storefronts.
+      const storeProducts = await fetchStoreProducts({
+        skus: [productId],
+        type: 'in-app',
+      });
+      const product = storeProducts?.find(item => item.id === productId);
+      if (!product?.displayPrice) {
+        throw new Error('Store pricing is unavailable');
       }
-      return;
-    }
-    await fetchProducts({skus: [productId], type: 'in-app'});
-  }, [connected, fetchProducts, products, requestPurchase]);
 
-  useEffect(() => {
-    const pending = pendingRef.current;
-    if (!pending) return;
-    const product = products.find(item => item.id === pending.productId);
-    if (!product) return;
-    displayPriceCache.set(targetCacheKey(pending), product.displayPrice);
-    setDisplayPrice(product.displayPrice);
-    if (!launchRef.current) return;
-    launchRef.current = false;
-    void requestPurchase({
-      type: 'in-app',
-      request: {
-        apple: {sku: pending.productId, appAccountToken: config?.accountTokens.apple},
-        google: {skus: [pending.productId], obfuscatedAccountId: config?.accountTokens.google},
-      },
-    });
-  }, [config, products, requestPurchase]);
+      displayPriceCache.set(cacheKey, product.displayPrice);
+      setDisplayPrice(product.displayPrice);
+      if (!launch) {
+        setBusy(false);
+        return;
+      }
+
+      pendingRef.current = {...target, productId};
+      await requestPurchase({
+        type: 'in-app',
+        request: {
+          apple: {sku: productId, appAccountToken: nextConfig.accountTokens.apple},
+          google: {skus: [productId], obfuscatedAccountId: nextConfig.accountTokens.google},
+        },
+      });
+    } catch (error) {
+      pendingRef.current = null;
+      setBusy(false);
+      if (launch) {
+        ToastNotification(
+          'error',
+          error instanceof Error ? error.message : 'Store pricing is unavailable',
+        );
+      }
+    }
+  }, [connected, requestPurchase, storefrontRefresh]);
 
   const prepare = useCallback(
     (target: Target) => load(target, false),

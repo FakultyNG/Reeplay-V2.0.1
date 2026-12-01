@@ -269,23 +269,22 @@ export function normalizeSubtitleUrl(
     }
   }
 
-  // Encode spaces / unsafe chars but keep query string delimiters intact.
-  try {
-    const parsed = new URL(raw);
-    parsed.pathname = parsed.pathname
-      .split('/')
-      .map(seg => {
-        try {
-          return encodeURIComponent(decodeURIComponent(seg || ''));
-        } catch {
-          return encodeURIComponent(seg || '');
-        }
-      })
-      .join('/');
-    return parsed.toString();
-  } catch {
-    return raw.replace(/ /g, '%20');
-  }
+  // Encode only the path while preserving the origin, query, and fragment.
+  const urlParts = raw.match(/^(https?:\/\/[^/?#]+)([^?#]*)(\?[^#]*)?(#.*)?$/i);
+  if (!urlParts) return raw.replace(/ /g, '%20');
+
+  const encodedPath = urlParts[2]
+    .split('/')
+    .map((segment: string) => {
+      try {
+        return encodeURIComponent(decodeURIComponent(segment));
+      } catch {
+        return encodeURIComponent(segment);
+      }
+    })
+    .join('/');
+
+  return `${urlParts[1]}${encodedPath}${urlParts[3] || ''}${urlParts[4] || ''}`;
 }
 
 export type VttCue = {

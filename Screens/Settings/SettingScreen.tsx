@@ -75,7 +75,7 @@ const SettingScreen = () => {
         setLoading(true);
         const res = await clearWatchList();
         if(res.ok){
-          dispatch(clearWatchlist(null));
+          dispatch(clearWatchlist());
           setShowModal(false);
         }
       } finally{

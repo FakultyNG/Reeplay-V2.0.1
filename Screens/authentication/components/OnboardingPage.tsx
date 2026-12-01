@@ -14,7 +14,7 @@ interface OnboardingOptions {
   subText: string;
   btnText?: string;
   slideHint?: string;
-  iconLeft?: JSX.Element;
+  iconLeft?: React.JSX.Element;
   handleBtn?: () => void;
   Indicator: React.JSX.Element;
   subImage?: React.JSX.Element;

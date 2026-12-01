@@ -89,6 +89,7 @@ import {
   recordStartupFailure,
   recordStartupStage,
 } from '@/Utils/startupDiagnostics';
+import codePush from '@revopush/react-native-code-push';
 
 const LEFT_APP_TIME = AUTH_MMKV_KEYS.LEFT_APP_TIME;
 const API_ENVIRONMENT_KEY = 'API_BASE_URL';
@@ -718,7 +719,13 @@ function App(): React.JSX.Element {
 }
 
 
-export default App;
+const otaOptions = {
+  checkFrequency: codePush.CheckFrequency.ON_APP_START,
+  installMode: codePush.InstallMode.ON_NEXT_RESTART,
+  mandatoryInstallMode: codePush.InstallMode.IMMEDIATE,
+};
+
+export default codePush(otaOptions)(App);
 
 const startupStyles = StyleSheet.create({
   container: {

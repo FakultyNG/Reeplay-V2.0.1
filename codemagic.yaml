@@ -4,6 +4,10 @@ workflows:
     max_build_duration: 120
     instance_type: mac_mini_m2
     environment:
+      groups:
+        - app_runtime_secrets
+      android_signing:
+        - reeplay_play_upload
       node: v22.13.1
       java: 17
       vars:
@@ -14,12 +18,14 @@ workflows:
         script: |
           corepack yarn@1.22.22 --version
           corepack yarn@1.22.22 install --frozen-lockfile --ignore-scripts
+          npx patch-package --error-on-fail
           ./node_modules/.bin/patch-package
       - name: Set Android SDK location
         script: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"
       - name: Verify no stale source bundle or backend URL
         script: |
+          node scripts/validate-release-env.js
           test "$BASE_URL" = "https://api.reeplay.app/api/v1"
           test "$PUBLIC_SHARE_ORIGIN" = "https://go.reeplay.app"
           test ! -f android/app/src/main/assets/index.android.bundle
@@ -39,6 +45,10 @@ workflows:
     max_build_duration: 120
     instance_type: mac_mini_m2
     environment:
+      groups:
+        - app_runtime_secrets
+      android_signing:
+        - reeplay_play_upload
       node: v22.13.1
       java: 17
       vars:
@@ -49,12 +59,14 @@ workflows:
         script: |
           corepack yarn@1.22.22 --version
           corepack yarn@1.22.22 install --frozen-lockfile --ignore-scripts
+          npx patch-package --error-on-fail
           ./node_modules/.bin/patch-package
       - name: Set Android SDK location
         script: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"
       - name: Verify no stale source bundle or backend URL
         script: |
+          node scripts/validate-release-env.js
           test "$BASE_URL" = "https://api.reeplay.app/api/v1"
           test "$PUBLIC_SHARE_ORIGIN" = "https://go.reeplay.app"
           test ! -f android/app/src/main/assets/index.android.bundle
@@ -78,6 +90,7 @@ workflows:
         # Create this group in Codemagic and add the four variables documented
         # below. Mark the API private key as secret.
         - app_store_credentials
+        - app_runtime_secrets
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.reeplayv2
@@ -123,6 +136,7 @@ workflows:
         script: |
           corepack yarn@1.22.22 --version
           corepack yarn@1.22.22 install --frozen-lockfile --ignore-scripts
+          npx patch-package --error-on-fail
           ./node_modules/.bin/patch-package
       - name: Install CocoaPods dependencies
         script: |
@@ -131,8 +145,17 @@ workflows:
           # Refresh all native pods together so local React podspecs (including
           # fmt) and the lockfile cannot remain pinned to React Native 0.78.
           pod update --repo-update
+      - name: Configure RevoPush deployment
+        script: |
+          if [ "$CM_BRANCH" = "staging" ]; then
+            CODEPUSH_KEY="wu8IR64ojg7Wc2b_sSVytKJLph7U41didEHO7l"
+          else
+            CODEPUSH_KEY="LJyjMEfjO2Ud5LX5co6FUz5dNOEs41didEHO7l"
+          fi
+          /usr/libexec/PlistBuddy -c "Set :CodePushDeploymentKey $CODEPUSH_KEY" ios/Reeplay/Info.plist
       - name: Verify backend configuration
         script: |
+          node scripts/validate-release-env.js
           test "$BASE_URL" = "https://api.reeplay.app/api/v1"
           test "$PUBLIC_SHARE_ORIGIN" = "https://go.reeplay.app"
           ! grep -R "up.railway.app\|typescript.reeplay.app" --exclude-dir=node_modules --exclude-dir=Pods --exclude-dir=build --exclude-dir=.git --include='*.ts' --include='*.tsx' --include='*.js' --include='*.json' .

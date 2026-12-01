@@ -14,8 +14,10 @@ import {
 } from '@/api/payment.api';
 import ToastNotification from '@/components/ToastNotifications';
 import {
+  localizedStorePrice,
   normalizeStorefront,
   storePriceCacheKey,
+  StoreProductPrice,
   StorePriceTarget,
 } from '@/Utils/storePricing';
 
@@ -24,6 +26,10 @@ type Target = StorePriceTarget;
 const productConfigCache = new Map<string, StoreProductConfig>();
 const productConfigRequests = new Map<string, Promise<StoreProductConfig>>();
 const displayPriceCache = new Map<string, string>();
+const IOS_PRICE_FETCH_ATTEMPTS = 3;
+
+const wait = (milliseconds: number) =>
+  new Promise<void>(resolve => setTimeout(resolve, milliseconds));
 
 const productConfigKey = (target: Target) =>
   `${target.videoId}:${target.seasonId ?? ''}`;
@@ -35,6 +41,39 @@ const currentStorefront = async () => {
   } catch {
     return 'UNKNOWN';
   }
+};
+
+const fetchLocalizedProduct = async (
+  productId: string,
+  initialStorefront: string,
+) => {
+  let storefront = initialStorefront;
+  const attempts = Platform.OS === 'ios' ? IOS_PRICE_FETCH_ATTEMPTS : 1;
+
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const storeProducts = await fetchStoreProducts({
+      skus: [productId],
+      type: 'in-app',
+    });
+    const product = storeProducts?.find(item => item.id === productId);
+    if (!product) throw new Error('Store pricing is unavailable');
+
+    // Storefront can become available or change while StoreKit initializes.
+    // Read it again after the product query so the price and cache key describe
+    // the same active App Store account.
+    const latestStorefront = await currentStorefront();
+    if (latestStorefront !== 'UNKNOWN') storefront = latestStorefront;
+
+    const displayPrice =
+      Platform.OS === 'ios' && storefront === 'UNKNOWN'
+        ? null
+        : localizedStorePrice(product as StoreProductPrice, storefront);
+    if (displayPrice) return {displayPrice, storefront};
+
+    if (attempt + 1 < attempts) await wait(250 * (attempt + 1));
+  }
+
+  throw new Error('The App Store is refreshing your local price. Please try again.');
 };
 
 async function loadProductConfig(target: Target) {
@@ -66,6 +105,7 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
   const [busy, setBusy] = useState(false);
   const pendingRef = useRef<(Target & {productId: string}) | null>(null);
   const [storefrontRefresh, setStorefrontRefresh] = useState(0);
+  const loadSequenceRef = useRef(0);
 
   const onPurchaseSuccess = useCallback(async (purchase: Purchase) => {
     const pending = pendingRef.current;
@@ -104,6 +144,7 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
   useEffect(() => {
     const subscription = AppState.addEventListener('change', nextState => {
       if (nextState !== 'active') return;
+      loadSequenceRef.current += 1;
       setDisplayPrice('');
       setStorefrontRefresh(value => value + 1);
     });
@@ -111,15 +152,16 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
   }, []);
 
   const load = useCallback(async (target: Target, launch = false) => {
+    const loadSequence = ++loadSequenceRef.current;
     // Re-reading the storefront is important on iOS: Apple localizes products
     // by App Store account storefront, not by IP address or device locale.
     const storefront = await currentStorefront();
-    const cacheKey = `${storePriceCacheKey(
+    const initialCacheKey = `${storePriceCacheKey(
       Platform.OS,
       target,
       storefront,
     )}:refresh-${storefrontRefresh}`;
-    const cachedPrice = displayPriceCache.get(cacheKey);
+    const cachedPrice = displayPriceCache.get(initialCacheKey);
     setDisplayPrice(cachedPrice ?? '');
 
     if (!connected) {
@@ -146,17 +188,16 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
     try {
       // Query the native store directly. useIAP merges products by ID, which can
       // retain the old localized Product after the user changes storefronts.
-      const storeProducts = await fetchStoreProducts({
-        skus: [productId],
-        type: 'in-app',
-      });
-      const product = storeProducts?.find(item => item.id === productId);
-      if (!product?.displayPrice) {
-        throw new Error('Store pricing is unavailable');
-      }
+      const localizedProduct = await fetchLocalizedProduct(productId, storefront);
+      if (loadSequence !== loadSequenceRef.current) return;
 
-      displayPriceCache.set(cacheKey, product.displayPrice);
-      setDisplayPrice(product.displayPrice);
+      const localizedCacheKey = `${storePriceCacheKey(
+        Platform.OS,
+        target,
+        localizedProduct.storefront,
+      )}:refresh-${storefrontRefresh}`;
+      displayPriceCache.set(localizedCacheKey, localizedProduct.displayPrice);
+      setDisplayPrice(localizedProduct.displayPrice);
       if (!launch) {
         setBusy(false);
         return;

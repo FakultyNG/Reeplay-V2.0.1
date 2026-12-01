@@ -1,13 +1,16 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AppState, Platform} from 'react-native';
 import {
+  ErrorCode,
   fetchProducts as fetchStoreProducts,
   finishTransaction as finishStoreTransaction,
+  getAvailablePurchases,
   getStorefront,
   Purchase,
   useIAP,
 } from 'react-native-iap';
 import {
+  createGoogleStorePurchaseIntent,
   getStoreProduct,
   StoreProductConfig,
   verifyStorePurchase,
@@ -23,11 +26,24 @@ import {
 import {requireRegisteredUser} from '@/Utils/guestAccess';
 
 type Target = StorePriceTarget;
+type PendingPurchase = Target & {productId: string; intentId?: string};
 
 const productConfigCache = new Map<string, StoreProductConfig>();
 const productConfigRequests = new Map<string, Promise<StoreProductConfig>>();
 const displayPriceCache = new Map<string, string>();
 const IOS_PRICE_FETCH_ATTEMPTS = 3;
+const processingPurchases = new Set<string>();
+
+const isAlreadyOwnedError = (error: unknown) =>
+  typeof error === 'object' &&
+  error !== null &&
+  'code' in error &&
+  error.code === ErrorCode.AlreadyOwned;
+
+const googleProfileId = (purchase: Purchase) =>
+  'obfuscatedProfileIdAndroid' in purchase
+    ? purchase.obfuscatedProfileIdAndroid ?? undefined
+    : undefined;
 
 const wait = (milliseconds: number) =>
   new Promise<void>(resolve => setTimeout(resolve, milliseconds));
@@ -104,22 +120,35 @@ async function loadProductConfig(target: Target, forceRefresh = false) {
 export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
   const [displayPrice, setDisplayPrice] = useState('');
   const [busy, setBusy] = useState(false);
-  const pendingRef = useRef<(Target & {productId: string}) | null>(null);
+  const pendingRef = useRef<PendingPurchase | null>(null);
   const [storefrontRefresh, setStorefrontRefresh] = useState(0);
   const loadSequenceRef = useRef(0);
 
-  const onPurchaseSuccess = useCallback(async (purchase: Purchase) => {
-    const pending = pendingRef.current;
-    if (!pending || purchase.productId !== pending.productId) return;
+  const processPurchase = useCallback(async (
+    purchase: Purchase,
+    fallbackPending: PendingPurchase | null = pendingRef.current,
+  ) => {
+    const purchaseKey = purchase.purchaseToken ?? purchase.transactionId ?? purchase.id;
+    if (processingPurchases.has(purchaseKey)) return;
+
+    const provider = Platform.OS === 'ios' ? 'apple' : 'google';
+    const storeIntentId = provider === 'google' ? googleProfileId(purchase) : undefined;
+    const intentId = storeIntentId ?? fallbackPending?.intentId;
+    if (fallbackPending && purchase.productId !== fallbackPending.productId) return;
+    if (provider === 'apple' && !fallbackPending) return;
+    if (provider === 'google' && !intentId) return;
+
+    processingPurchases.add(purchaseKey);
     try {
-      const provider = Platform.OS === 'ios' ? 'apple' : 'google';
       const verified = await verifyStorePurchase({
         provider,
-        productId: pending.productId,
+        intentId,
+        legacyPurchase: provider === 'google' && !storeIntentId,
+        productId: purchase.productId,
         transactionId: provider === 'apple' ? purchase.transactionId ?? purchase.id : undefined,
         purchaseToken: provider === 'google' ? purchase.purchaseToken ?? undefined : undefined,
-        videoId: pending.videoId,
-        seasonId: pending.seasonId,
+        videoId: provider === 'apple' ? fallbackPending?.videoId : undefined,
+        seasonId: provider === 'apple' ? fallbackPending?.seasonId : undefined,
       });
       if (!verified.ok) throw new Error(verified.data?.message || 'Purchase verification failed');
       await finishStoreTransaction({purchase, isConsumable: true});
@@ -128,19 +157,65 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
     } catch (error) {
       ToastNotification('error', error instanceof Error ? error.message : 'Purchase verification failed');
     } finally {
-      pendingRef.current = null;
+      if (
+        pendingRef.current?.productId === purchase.productId &&
+        (!intentId || pendingRef.current.intentId === intentId)
+      ) {
+        pendingRef.current = null;
+      }
+      processingPurchases.delete(purchaseKey);
       setBusy(false);
     }
   }, [onGranted]);
 
+  const recoverOwnedPurchase = useCallback(async (
+    pending: PendingPurchase | null = pendingRef.current,
+  ) => {
+    if (!pending) throw new Error('No purchase order is available to restore');
+    const purchases = await getAvailablePurchases();
+    const owned = purchases.find(purchase => purchase.productId === pending.productId);
+    if (!owned) throw new Error('Google Play could not find the unfinished purchase');
+    await processPurchase(owned, pending);
+  }, [processPurchase]);
+
   const {connected, requestPurchase} = useIAP({
-    onPurchaseSuccess,
+    onPurchaseSuccess: purchase => {
+      void processPurchase(purchase);
+    },
     onPurchaseError: error => {
+      if (Platform.OS === 'android' && isAlreadyOwnedError(error)) {
+        void recoverOwnedPurchase().catch(recoveryError => {
+          ToastNotification(
+            'error',
+            recoveryError instanceof Error
+              ? recoveryError.message
+              : 'The unfinished purchase could not be restored',
+          );
+          setBusy(false);
+        });
+        return;
+      }
       if (error.code !== 'user-cancelled') ToastNotification('error', error.message);
       pendingRef.current = null;
       setBusy(false);
     },
   });
+
+  useEffect(() => {
+    if (!connected || Platform.OS !== 'android') return;
+    let active = true;
+    void getAvailablePurchases()
+      .then(async purchases => {
+        for (const purchase of purchases) {
+          if (!active || !googleProfileId(purchase)) continue;
+          await processPurchase(purchase, null);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [connected, processPurchase]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', nextState => {
@@ -211,15 +286,47 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
         throw new Error('Sign in to purchase this content');
       }
 
-      pendingRef.current = {...target, productId};
+      let intentId: string | undefined;
+      if (Platform.OS === 'android') {
+        const intentResponse = await createGoogleStorePurchaseIntent(target);
+        if (!intentResponse.ok || !intentResponse.data) {
+          throw new Error(intentResponse.data?.message || 'Could not prepare this purchase');
+        }
+        const intent = intentResponse.data.data;
+        if (intent.productId !== productId) {
+          throw new Error('Google Play product does not match this content');
+        }
+        intentId = intent.intentId;
+      }
+
+      const pending = {...target, productId, intentId};
+      pendingRef.current = pending;
       await requestPurchase({
         type: 'in-app',
         request: {
           apple: {sku: productId, appAccountToken: nextConfig.accountTokens.apple},
-          google: {skus: [productId], obfuscatedAccountId: nextConfig.accountTokens.google},
+          google: {
+            skus: [productId],
+            obfuscatedAccountId: nextConfig.accountTokens.google,
+            obfuscatedProfileId: intentId,
+          },
         },
       });
     } catch (error) {
+      if (Platform.OS === 'android' && isAlreadyOwnedError(error)) {
+        try {
+          await recoverOwnedPurchase(pendingRef.current);
+        } catch (recoveryError) {
+          ToastNotification(
+            'error',
+            recoveryError instanceof Error
+              ? recoveryError.message
+              : 'The unfinished purchase could not be restored',
+          );
+          setBusy(false);
+        }
+        return;
+      }
       pendingRef.current = null;
       setBusy(false);
       if (launch) {
@@ -229,7 +336,7 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
         );
       }
     }
-  }, [connected, requestPurchase, storefrontRefresh]);
+  }, [connected, recoverOwnedPurchase, requestPurchase, storefrontRefresh]);
 
   const prepare = useCallback(
     (target: Target) => load(target, false),

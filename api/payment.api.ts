@@ -21,6 +21,16 @@ export type StoreProductConfig = {
   accountTokens: {apple: string; google: string} | null;
 };
 
+export type GoogleStorePurchaseIntent = {
+  intentId: string;
+  provider: 'google';
+  target: 'movie' | 'season';
+  productId: string;
+  videoId: string;
+  seasonId: string | null;
+  expiresAt: string;
+};
+
 export const getStoreProduct = async (videoId: string, seasonId?: string) =>
   await apiCall<IGeneric & {data: StoreProductConfig}>(baseApi =>
     baseApi.get(
@@ -28,12 +38,25 @@ export const getStoreProduct = async (videoId: string, seasonId?: string) =>
     ),
   );
 
+export const createGoogleStorePurchaseIntent = async (data: {
+  videoId: string;
+  seasonId?: string;
+}) =>
+  await apiCall<IGeneric & {data: GoogleStorePurchaseIntent}>(baseApi =>
+    baseApi.post('/customers/shared/store-purchases/intents', {
+      provider: 'google',
+      ...data,
+    }),
+  );
+
 export const verifyStorePurchase = async (data: {
   provider: 'apple' | 'google';
+  intentId?: string;
+  legacyPurchase?: boolean;
   productId: string;
   transactionId?: string;
   purchaseToken?: string;
-  videoId: string;
+  videoId?: string;
   seasonId?: string;
 }) =>
   await apiCall<IGeneric & {data: {entitlement: {accessEndsAt: string}}}>(baseApi =>

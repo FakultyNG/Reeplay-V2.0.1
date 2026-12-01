@@ -70,7 +70,7 @@ export function useHomeBootstrap(isFullscreen: boolean) {
 
   }, [dispatch]);
 
-  const userProfile = useCallback(async () => {
+  const userProfile = useCallback(async (forceContentRefresh = false) => {
     try {
       const [res, cW, resAds, homeAds] = await Promise.all([
         getProfileDetails(),
@@ -78,7 +78,7 @@ export function useHomeBootstrap(isFullscreen: boolean) {
         randomAds(),
         fetchHomeAds(),
         // Shares the splash request (or resolves immediately from fresh cache).
-        preloadStartupContent(),
+        preloadStartupContent(forceContentRefresh),
       ]);
 
       if (resAds.ok && resAds.data) {
@@ -180,7 +180,7 @@ export function useHomeBootstrap(isFullscreen: boolean) {
       // Catalogue/profile data controls first paint. Secondary account data is
       // fetched only after it so eleven simultaneous requests no longer fight
       // over the mobile connection whenever Home regains focus.
-      await userProfile();
+      await userProfile(force);
       accountLastFetchedAt = Date.now();
       await Promise.allSettled([
         getSponsoredEvents(),

@@ -1,4 +1,4 @@
-import {RefreshControl, ScrollView, StatusBar} from 'react-native';
+import {Platform, RefreshControl, ScrollView, StatusBar} from 'react-native';
 import {useCallback, useRef, useState} from 'react';
 import {useSharedValue} from 'react-native-reanimated';
 import Header from './Header';
@@ -22,6 +22,8 @@ import HomeContinueRow from './components/HomeContinueRow';
 import {useHomeBootstrap} from './hooks/useHomeBootstrap';
 import {useTabBarCompactOnScroll} from '@/navigation/useTabBarCompactOnScroll';
 import {refreshCardDetailsVisibility} from '@/Utils/refreshCardDetailsVisibility';
+
+const IOS_REFRESH_INDICATOR_OFFSET = Size.hp(12);
 
 const HomeScreen = ({
   isFullscreen,
@@ -82,6 +84,11 @@ const HomeScreen = ({
                 onRefresh={refreshHome}
                 tintColor={colors.RED}
                 colors={[colors.RED]}
+                progressViewOffset={
+                  Platform.OS === 'ios' ? IOS_REFRESH_INDICATOR_OFFSET : 0
+                }
+                title={Platform.OS === 'ios' ? 'Pull to refresh' : undefined}
+                titleColor={colors.GREY_WHITE}
               />
             }
             contentContainerStyle={{paddingBottom: Size.hp(17), width: '100%'}}

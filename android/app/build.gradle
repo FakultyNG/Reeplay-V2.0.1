@@ -91,6 +91,9 @@ def isStagingBranch = System.getenv('CM_BRANCH') == 'staging'
 def codePushDeploymentKey = System.getenv('CODEPUSH_DEPLOYMENT_KEY') ?: (isStagingBranch
     ? 'XFbmY9ES-q5vUy1Hj7f18hKa1R8u41didEHO7l'
     : 'Xod-znF8njGCZyc-6JifPQZpt3QR41didEHO7l')
+def appVersionCode = project.hasProperty('versionCode')
+    ? project.property('versionCode').toInteger()
+    : 6
 
 if (isReleaseBuild && [releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword].any { !it }) {
     throw new GradleException('Release signing is not configured. Add the Codemagic Android signing identity or android/key.properties locally.')
@@ -106,7 +109,7 @@ android {
         applicationId "com.reeplayv2"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 5
+        versionCode appVersionCode
         versionName "1.0.4"
         resValue "string", "CodePushDeploymentKey", codePushDeploymentKey
     }

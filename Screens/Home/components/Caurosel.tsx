@@ -27,11 +27,15 @@ import AppModal from '@/components/AppModal';
 import LiveInfoModal from '@/Screens/Live/components/LiveInfoModal';
 import { useAppDispatch } from '@/Hooks/reduxHook';
 import { setPreviewContent } from '@/store/slices/previewContentSlice';
-import { hasPaidContentStatus } from '@/api/content.api';
+import {
+  fetchSeasonsForSeries,
+  hasPaidContentStatus,
+} from '@/api/content.api';
 import { getWatchTag } from '@/Utils/contentUtils';
 import { setFullVideoProps } from '@/store/slices/fullScreenVideo.slice';
 import {requireRegisteredUser} from '@/Utils/guestAccess';
 import {useStorePurchase} from '@/Hooks/useStorePurchase';
+import {normalizeSeriesSeasons} from '@/Utils/seriesContent';
 
 const ITEM_WIDTH = Size.getWidth() * 0.88;
 const WIDTH = Dimensions.get('window').width;
@@ -64,6 +68,7 @@ const Caurosel = ({
   const isFocused = useIsFocused();
   const dispatch = useAppDispatch()
   const [contentIsPaid, setContentIsPaid] = useState<boolean>(item && 'adminId' in item ? false : !!(item as ILiveContent)?.canView)
+  const [featuredSeasonId, setFeaturedSeasonId] = useState<string | null>(null);
   const isSeriesContent =
     !live &&
     'adminId' in item &&
@@ -107,15 +112,54 @@ const Caurosel = ({
   }, [handleContentStatusUpdate, isFocused, item]);
 
   useEffect(() => {
+    if (!isSeriesContent || !('adminId' in item) || item.vidClass === 'free') {
+      setFeaturedSeasonId(null);
+      return;
+    }
+
+    let active = true;
+    setFeaturedSeasonId(null);
+    void fetchSeasonsForSeries({
+      _id: item._id,
+      pagination: {page: 1, limit: 50},
+    }).then(response => {
+      if (!active || !response.ok || !response.data?.data?.length) return;
+      const firstSeason = normalizeSeriesSeasons(response.data.data).sort(
+        (a, b) => a.serial_number - b.serial_number,
+      )[0];
+      setFeaturedSeasonId(firstSeason?._id ?? null);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [isSeriesContent, item]);
+
+  useEffect(() => {
     if (
       live ||
       !('adminId' in item) ||
       item.vidClass === 'free' ||
-      contentIsPaid ||
-      isSeriesContent
+      contentIsPaid
     ) return;
+    if (isSeriesContent) {
+      if (featuredSeasonId) {
+        void prepareStorePurchase({
+          videoId: item._id,
+          seasonId: featuredSeasonId,
+        });
+      }
+      return;
+    }
     void prepareStorePurchase({videoId: item._id});
-  }, [contentIsPaid, isSeriesContent, item, live, prepareStorePurchase]);
+  }, [
+    contentIsPaid,
+    featuredSeasonId,
+    isSeriesContent,
+    item,
+    live,
+    prepareStorePurchase,
+  ]);
 
   useEffect(() => {
     if ('adminId' in item) {
@@ -373,7 +417,9 @@ const Caurosel = ({
                 {!contentIsPaid ? (
                   <AppText className="text-[15px] text-white font-ROBOTO_700">
                     {isSeriesContent
-                      ? 'Choose season'
+                      ? item.vidClass === 'free'
+                        ? 'Free'
+                        : storeDisplayPrice
                       : live
                       ? `${item.currency ?? ''}${item.amount ?? ''}`
                       : storeDisplayPrice}

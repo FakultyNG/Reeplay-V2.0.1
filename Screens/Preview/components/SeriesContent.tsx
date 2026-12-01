@@ -9,7 +9,7 @@ import {
 } from '@/assets/icons';
 import LockWhite from '@/assets/icons/lock-white.svg'
 import { IDownloadData, IEpisode, ISeasonData, IVODContent } from '@/types/api/content.types';
-import { fetchSeasonsForSeries } from '@/api/content.api';
+import {fetchSeasonsForSeries, fetchVODSource} from '@/api/content.api';
 import ToastNotification from '@/components/ToastNotifications';
 import { getRemoteFileSize } from '@/api/external.api';
 import { downloadAndSave, encryptFile, getAESKeys } from '../utils/downloadUtils';
@@ -114,7 +114,6 @@ const SeriesContent = ({vod, accessStatus, setFullscreenContent, makeFullscreen}
     const playlist = sections.flatMap(section =>
       section.canView
         ? section.data
-            .filter(episode => Boolean(getEpisodePlaybackUrl(episode)))
             .map(episode => createEpisodeData(episode, vod, section.title))
         : [],
     );
@@ -281,16 +280,43 @@ const SeriesView = ({
 }: SeriesViewProps) => {
   const [downloadPercentage, setDownloadPercentage] = useState(0);
   const [size, setSize] = useState<string>('');
-    const [isDownloading, setIsDownloading] = useState<boolean>(false);
+  const [isDownloading, setIsDownloading] = useState<boolean>(false);
+  const [isResolvingPlayback, setIsResolvingPlayback] = useState(false);
   const lastUpdateRef = useRef(Date.now());
   const {hasDownloadById,addDownload} = useAppPersistStore()
   const isDownloaded = hasDownloadById(item._id);
-  const videoURL = getEpisodePlaybackUrl(item);
   const itemData:IDownloadData = {...createEpisodeData(item, vod, seasonNumber), size};
-  const handlePlay = () => {
-    if (!accessStatus || !videoURL) return;
-    setFullscreenContent({...itemData, playlist, playlistIndex});
-    makeFullscreen();
+  const handlePlay = async () => {
+    if (!accessStatus || isResolvingPlayback) return;
+    try {
+      setIsResolvingPlayback(true);
+      const response = await fetchVODSource(item._id, 'episode');
+      const source = response.ok ? response.data?.data?.source?.trim() : '';
+      if (!source) {
+        ToastNotification(
+          'error',
+          response.data?.message ||
+            'This episode is not ready to play. Please try again shortly.',
+        );
+        return;
+      }
+      setFullscreenContent({
+        ...itemData,
+        video: source,
+        castVideo: source,
+        playbackRole: 'main',
+        playlist,
+        playlistIndex,
+      });
+      makeFullscreen();
+    } catch {
+      ToastNotification(
+        'error',
+        'Unable to prepare this episode. Check your connection and try again.',
+      );
+    } finally {
+      setIsResolvingPlayback(false);
+    }
   };
   
   async function handleDownload() {
@@ -371,8 +397,8 @@ const SeriesView = ({
 
   return (
     <TouchableOpacity
-      disabled={!accessStatus || !videoURL}
-      onPress={handlePlay}
+      disabled={!accessStatus || isResolvingPlayback}
+      onPress={() => void handlePlay()}
       activeOpacity={0.82}
       className="overflow-hidden rounded-[16px] border border-white/15 bg-[#171717]">
       <View className="relative h-[152px] w-full overflow-hidden">
@@ -395,7 +421,13 @@ const SeriesView = ({
           </View>
           <View className="flex-row items-center gap-x-2">
             <View className="h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/65">
-              {!accessStatus ? <LockWhite /> : <MiniPlayBtn />}
+              {isResolvingPlayback ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : !accessStatus ? (
+                <LockWhite />
+              ) : (
+                <MiniPlayBtn />
+              )}
             </View>
             <TouchableOpacity
               disabled={isDownloading || isDownloaded || !accessStatus}

@@ -210,7 +210,7 @@ export const hasPaidContentStatus = async (data:{contentType:'live'|'vod', _id:s
     );
 }
 
-export const fetchVODSource = async (videoId: string, type: 'vod'|'trailer', download = false) =>
+export const fetchVODSource = async (videoId: string, type: 'vod'|'trailer'|'episode', download = false) =>
     await apiCall<IVideoSourceResponse>(baseApi => baseApi.get<IVideoSourceResponse>(`/customers/shared/vods/video-source/${videoId}/${type}${download ? '?download=true' : ''}`))
 
 export const fetchDownloadSource = async (videoUploadId: string) =>

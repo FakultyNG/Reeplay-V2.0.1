@@ -16,7 +16,7 @@ import routes from '@/navigation/routes';
 import {useNavigation} from '@react-navigation/native';
 import {ImageStyle} from 'react-native-fast-image';
 import {IContinueWatching, IDownloadData} from '@/types/api/content.types';
-import {deleteContinueWatchingById} from '@/api/content.api';
+import {deleteContinueWatchingById, fetchVODSource} from '@/api/content.api';
 import {useAppDispatch} from '@/Hooks/reduxHook';
 import {removeContinueWatchingById} from '@/store/slices/bannerSlice.slice';
 import ToastNotification from './ToastNotifications';
@@ -43,6 +43,7 @@ const ContinueWatchingComp = ({
 }: ContinueProps) => {
   const {navigate} = useNavigation<RootNav>();
   const [loading, setLoading] = useState<boolean>(false);
+  const [isResolvingPlayback, setIsResolvingPlayback] = useState(false);
   const [size, setSize] = useState<string>('');
   const dispatch = useAppDispatch();
 
@@ -99,6 +100,43 @@ const ContinueWatchingComp = ({
     }
   }
 
+  async function playContent() {
+    if (isResolvingPlayback || !video || !itemData) return;
+    try {
+      setIsResolvingPlayback(true);
+      const sourceResponse = await fetchVODSource(
+        episode ? episode._id : video._id,
+        episode ? 'episode' : 'vod',
+      );
+      const source = sourceResponse.ok
+        ? sourceResponse.data?.data?.source?.trim()
+        : '';
+      if (!source) {
+        ToastNotification(
+          'error',
+          sourceResponse.data?.message ||
+            'This video is not ready to play. Please try again shortly.',
+        );
+        return;
+      }
+      setFullscreenContent({
+        ...itemData,
+        video: source,
+        castVideo: source,
+        playbackRole: 'main',
+        watchedDocumentId: item.watchedDocumentId,
+      });
+      makeFullscreen();
+    } catch {
+      ToastNotification(
+        'error',
+        'Unable to prepare this video. Check your connection and try again.',
+      );
+    } finally {
+      setIsResolvingPlayback(false);
+    }
+  }
+
   useEffect(() => {
     async function handleItem() {
       if (!episodeUrl) {
@@ -130,22 +168,18 @@ const ContinueWatchingComp = ({
         </TouchableOpacity>
 
         <TouchableOpacity
-          onPress={() => {
-            if (!episodeUrl) {
-              ToastNotification('error', 'This video is not ready to play yet.');
-              return;
-            }
-            setFullscreenContent({
-              ...itemData,
-              watchedDocumentId: item.watchedDocumentId,
-            });
-            makeFullscreen();
-          }}
+          disabled={isResolvingPlayback}
+          onPress={() => void playContent()}
           className="w-full h-[102px] overflow-hidden">
           <AppImage
             source={{uri: video.landscapePhoto || video.portraitPhoto}}
             style={[imageStyle, {height: 102, width: '100%'}]}
           />
+          {isResolvingPlayback ? (
+            <AppView className="absolute inset-0 items-center justify-center bg-black/45">
+              <ActivityIndicator color={colors.RED} size="small" />
+            </AppView>
+          ) : null}
         </TouchableOpacity>
         <AppView className="absolute bottom-0 w-full">
           <AppView

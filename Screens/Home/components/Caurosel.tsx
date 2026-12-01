@@ -64,13 +64,20 @@ const Caurosel = ({
   const isFocused = useIsFocused();
   const dispatch = useAppDispatch()
   const [contentIsPaid, setContentIsPaid] = useState<boolean>(item && 'adminId' in item ? false : !!(item as ILiveContent)?.canView)
+  const isSeriesContent =
+    !live &&
+    'adminId' in item &&
+    (item.type ?? '').toLowerCase().includes('series');
 
   const handleContentStatusUpdate = useCallback(async () => {
             if (!item?._id) {
               setContentIsPaid(false);
               return;
             }
-            if(item.vidClass === 'free'){
+            if (isSeriesContent) {
+              // Series access is purchased per season, never for the parent VOD.
+              setContentIsPaid(false);
+            } else if(item.vidClass === 'free'){
               setContentIsPaid(true);
             }else{
               const res = await hasPaidContentStatus({contentType: live ?'live':'vod', _id:item._id})
@@ -81,7 +88,7 @@ const Caurosel = ({
                 setContentIsPaid(false);
               }
             }
-          }, [item, live]);
+          }, [isSeriesContent, item, live]);
 
   const {
     displayPrice: storeDisplayPrice,
@@ -104,10 +111,11 @@ const Caurosel = ({
       live ||
       !('adminId' in item) ||
       item.vidClass === 'free' ||
-      contentIsPaid
+      contentIsPaid ||
+      isSeriesContent
     ) return;
     void prepareStorePurchase({videoId: item._id});
-  }, [contentIsPaid, item, live, prepareStorePurchase]);
+  }, [contentIsPaid, isSeriesContent, item, live, prepareStorePurchase]);
 
   useEffect(() => {
     if ('adminId' in item) {
@@ -155,6 +163,10 @@ const Caurosel = ({
   };
 
   const openPaywallOrPlay = () => {
+    if (isSeriesContent) {
+      openPreview();
+      return;
+    }
     if (contentIsPaid) {
       watchLive?.();
       if (live) {
@@ -360,7 +372,9 @@ const Caurosel = ({
               <AppView className="flex-row items-center justify-center">
                 {!contentIsPaid ? (
                   <AppText className="text-[15px] text-white font-ROBOTO_700">
-                    {live
+                    {isSeriesContent
+                      ? 'Choose season'
+                      : live
                       ? `${item.currency ?? ''}${item.amount ?? ''}`
                       : storeDisplayPrice}
                   </AppText>

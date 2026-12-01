@@ -38,20 +38,27 @@ const P_Header = ({
     let active = true;
 
     async function handleVideo() {
-      if (!isFullscreen || content.type === 'series') {
-        setVideoURL(content.trailer ?? '');
-        return;
-      }
-
-      const response = await fetchVODSource(content._id, 'vod');
+      const sourceType =
+        !isFullscreen || content.type === 'series' ? 'trailer' : 'vod';
+      const response = await fetchVODSource(content._id, sourceType);
       if (active) {
-        setVideoURL(response.ok && response.data ? response.data.data.source : '');
+        setVideoURL(
+          response.ok && response.data
+            ? response.data.data.source
+            : sourceType === 'trailer'
+              ? content.trailer ?? ''
+              : '',
+        );
       }
     }
 
     handleVideo().catch(() => {
       if (active) {
-        setVideoURL('');
+        setVideoURL(
+          !isFullscreen || content.type === 'series'
+            ? content.trailer ?? ''
+            : '',
+        );
       }
     });
     return () => {

@@ -6,6 +6,7 @@ import DynamicVideoComponent, {
 import {IDownloadData} from '@/types/api/content.types';
 import {resolvePlaybackSource} from '@/components/video/playbackConfig';
 import ToastNotification from '@/components/ToastNotifications';
+import {fetchVODSource} from '@/api/content.api';
 
 interface Props {
   isFullscreen: boolean;
@@ -29,6 +30,7 @@ const DownloadFullscreenModalPlayer = ({
   const playerRef = useRef<VideoPlayerRef>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
+  const [isChangingEpisode, setIsChangingEpisode] = useState(false);
   const playlist = content.playlist;
   const playlistIndex = content.playlistIndex ?? 0;
   const nextEpisode =
@@ -44,21 +46,59 @@ const DownloadFullscreenModalPlayer = ({
     }
   }, [content._id, content.seekTo]);
 
-  const playNextEpisode = useCallback(() => {
-    if (!nextEpisode || !onChangeContent) {
+  const playNextEpisode = useCallback(async () => {
+    if (!nextEpisode || !onChangeContent || isChangingEpisode) {
       return;
     }
-    onChangeContent({
-      ...nextEpisode,
-      playlist,
-      playlistIndex: playlistIndex + 1,
-    });
-  }, [nextEpisode, onChangeContent, playlist, playlistIndex]);
+    try {
+      setIsChangingEpisode(true);
+      let resolvedEpisode = nextEpisode;
+      if (!isDownloadScreen && nextEpisode.type === 'series') {
+        const response = await fetchVODSource(nextEpisode._id, 'episode');
+        const source = response.ok ? response.data?.data?.source?.trim() : '';
+        if (!source) {
+          ToastNotification(
+            'error',
+            response.data?.message ||
+              'The next episode is not ready to play. Please try again shortly.',
+          );
+          setCountdown(null);
+          return;
+        }
+        resolvedEpisode = {
+          ...nextEpisode,
+          video: source,
+          castVideo: source,
+          playbackRole: 'main',
+        };
+      }
+      onChangeContent({
+        ...resolvedEpisode,
+        playlist,
+        playlistIndex: playlistIndex + 1,
+      });
+    } catch {
+      ToastNotification(
+        'error',
+        'Unable to prepare the next episode. Check your connection and try again.',
+      );
+      setCountdown(null);
+    } finally {
+      setIsChangingEpisode(false);
+    }
+  }, [
+    isChangingEpisode,
+    isDownloadScreen,
+    nextEpisode,
+    onChangeContent,
+    playlist,
+    playlistIndex,
+  ]);
 
   useEffect(() => {
     if (countdown == null) return;
     if (countdown <= 0) {
-      playNextEpisode();
+      void playNextEpisode();
       return;
     }
     const timer = setTimeout(() => setCountdown(value => (value == null ? null : value - 1)), 1000);
@@ -109,7 +149,11 @@ const DownloadFullscreenModalPlayer = ({
           seekTo={content.seekTo}
           onProgress={event => setCurrentTime(event.currentTime)}
           onEnd={() => nextEpisode && onChangeContent ? setCountdown(8) : undefined}
-          handleNEXT={nextEpisode && onChangeContent ? playNextEpisode : undefined}
+          handleNEXT={
+            nextEpisode && onChangeContent
+              ? () => void playNextEpisode()
+              : undefined
+          }
           minimalUi={minimalUi}
           showQualityControl={!isDownloadScreen}
           contentData={{
@@ -154,7 +198,10 @@ const DownloadFullscreenModalPlayer = ({
               <TouchableOpacity onPress={() => setCountdown(null)} style={styles.cancelButton}>
                 <Text style={styles.cancelText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={playNextEpisode} style={styles.playButton}>
+              <TouchableOpacity
+                disabled={isChangingEpisode}
+                onPress={() => void playNextEpisode()}
+                style={styles.playButton}>
                 <View style={[styles.progressFill, {width: `${((8 - countdown) / 8) * 100}%`}]} />
                 <Text style={styles.playText}>Play now</Text>
               </TouchableOpacity>

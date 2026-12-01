@@ -1,4 +1,5 @@
 import {
+  ActivityIndicator,
   FlatList,
   InteractionManager,
   Modal,
@@ -25,7 +26,11 @@ import {
   ISeasonData,
   IVODContent,
 } from '@/types/api/content.types';
-import {fetchCastsByVOID, fetchSeasonsForSeries, hasPaidContentStatus} from '@/api/content.api';
+import {
+  fetchCastsByVOID,
+  fetchSeasonsForSeries,
+  fetchVODSource,
+} from '@/api/content.api';
 import Size from '@/Utils/useResponsiveSize';
 import colors from '@/configs/colors';
 import FastImage from 'react-native-fast-image';
@@ -39,6 +44,7 @@ import {
   getEpisodePlaybackUrl,
   normalizeSeriesSeasons,
 } from '@/Utils/seriesContent';
+import ToastNotification from '@/components/ToastNotifications';
 
 export type FeaturedExtrasAvailability = boolean | null;
 
@@ -362,34 +368,13 @@ const SeriesEpisodesExtras = ({
     seasons[0]?._id ?? null,
   );
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [canView, setCanView] = useState(
-    (vod.vidClass ?? '').toLowerCase() === 'free',
+  const [resolvingEpisodeId, setResolvingEpisodeId] = useState<string | null>(
+    null,
   );
 
   useEffect(() => {
     setSelectedSeasonId(seasons[0]?._id ?? null);
   }, [vod._id, seasons]);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function checkAccess() {
-      if ((vod.vidClass ?? '').toLowerCase() === 'free') {
-        setCanView(true);
-        return;
-      }
-      const res = await hasPaidContentStatus({
-        contentType: 'vod',
-        _id: vod._id,
-      });
-      if (!cancelled) {
-        setCanView(!!(res.ok && res.data?.data?.canView));
-      }
-    }
-    checkAccess();
-    return () => {
-      cancelled = true;
-    };
-  }, [vod._id, vod.vidClass]);
 
   const selectedSeason = useMemo(
     () => seasons.find(s => s._id === selectedSeasonId) ?? seasons[0],
@@ -413,16 +398,29 @@ const SeriesEpisodesExtras = ({
     });
   };
 
-  const openEpisode = (episode: IEpisode) => {
-    const videoURL = getEpisodePlaybackUrl(episode);
-    if (canView && videoURL && makeFullscreen && setFullscreenContent) {
-      const playlist = episodes
-        .map<IDownloadData | null>(item => {
-          const url = getEpisodePlaybackUrl(item);
-          if (!url) {
-            return null;
-          }
-          return {
+  const openEpisode = async (episode: IEpisode) => {
+    if (!makeFullscreen || !setFullscreenContent || resolvingEpisodeId) return;
+
+    try {
+      setResolvingEpisodeId(episode._id);
+      const response = await fetchVODSource(episode._id, 'episode');
+      const source = response.ok ? response.data?.data?.source?.trim() : '';
+      if (!source) {
+        if (response.status === 403) {
+          openSeriesPreview();
+          return;
+        }
+        ToastNotification(
+          'error',
+          response.data?.message ||
+            'This episode is not ready to play. Please try again shortly.',
+        );
+        return;
+      }
+
+      const playlist = episodes.map(
+        item =>
+          ({
             _id: item._id,
             desc: item.description,
             landscapePhoto: vod.landscapePhoto,
@@ -436,25 +434,32 @@ const SeriesEpisodesExtras = ({
             episodeTitle: item.title,
             type: vod.type,
             vidClass: vod.vidClass,
-            video: url,
+            video: getEpisodePlaybackUrl(item),
             viewsCount: item.viewsCount,
             playbackRole: item.video ? 'main' : 'trailer',
-          } satisfies IDownloadData;
-        })
-        .filter((item): item is IDownloadData => item !== null);
+          }) satisfies IDownloadData,
+      );
       const playlistIndex = Math.max(
         0,
         playlist.findIndex(item => item._id === episode._id),
       );
       setFullscreenContent({
         ...playlist[playlistIndex],
+        video: source,
+        castVideo: source,
+        playbackRole: 'main',
         playlist,
         playlistIndex,
       });
       makeFullscreen();
-      return;
+    } catch {
+      ToastNotification(
+        'error',
+        'Unable to prepare this episode. Check your connection and try again.',
+      );
+    } finally {
+      setResolvingEpisodeId(null);
     }
-    openSeriesPreview();
   };
 
   return (
@@ -491,7 +496,9 @@ const SeriesEpisodesExtras = ({
             episode={item}
             artwork={vod.landscapePhoto || vod.portraitPhoto}
             continueWatching={continueWatching}
-            onPress={() => openEpisode(item)}
+            loading={resolvingEpisodeId === item._id}
+            disabled={resolvingEpisodeId !== null}
+            onPress={() => void openEpisode(item)}
           />
         )}
       />
@@ -539,6 +546,8 @@ interface EpisodeCardProps {
   episode: IEpisode;
   artwork: string;
   continueWatching: IContinueWatching[];
+  loading?: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }
 
@@ -546,6 +555,8 @@ const EpisodeCard = React.memo(function EpisodeCard({
   episode,
   artwork,
   continueWatching,
+  loading = false,
+  disabled = false,
   onPress,
 }: EpisodeCardProps) {
   const progress = useMemo(() => {
@@ -561,6 +572,7 @@ const EpisodeCard = React.memo(function EpisodeCard({
   return (
     <TouchableOpacity
       onPress={onPress}
+      disabled={disabled}
       activeOpacity={0.85}
       style={{width: EPISODE_CARD_WIDTH, marginRight: EPISODE_CARD_GAP}}>
       <AppView
@@ -578,9 +590,13 @@ const EpisodeCard = React.memo(function EpisodeCard({
           />
         )}
         <View style={styles.episodeBadge} pointerEvents="none">
-          <AppText className="text-white font-MANROPE_700 text-[10px]">
-            {padEpisode(episode.episodeNumber)}
-          </AppText>
+          {loading ? (
+            <ActivityIndicator color="#FFFFFF" size="small" />
+          ) : (
+            <AppText className="text-white font-MANROPE_700 text-[10px]">
+              {padEpisode(episode.episodeNumber)}
+            </AppText>
+          )}
         </View>
         {progress > 0 && (
           <View style={styles.progressTrack} pointerEvents="none">

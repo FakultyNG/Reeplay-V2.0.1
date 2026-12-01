@@ -68,10 +68,10 @@ const Splashscreen = () => {
         replaceWith('onboarding', 'stored_state');
       }
     } catch (error) {
-      // A corrupted/temporarily unavailable secure store must not strand the
-      // user on the splash screen. Onboarding is the safest recovery route.
+      // A storage failure must not replay onboarding for an existing install.
+      // The normal first-install path above remains the only path that opens it.
       recordStartupFailure('splash_navigation_state', error);
-      replaceWith('onboarding', 'storage_error');
+      replaceWith('auth', 'storage_error');
     }
   }, [replaceWith]);
 
@@ -125,7 +125,7 @@ const Splashscreen = () => {
       recordStartupStage('splash_timeout');
       // The deadline must be independent of an earlier MMKV/auth read. The
       // previous guarded call could not recover from a stalled first attempt.
-      replaceWith('onboarding', 'timeout');
+      void handleNav();
     }, Platform.OS === 'ios' ? 6500 : 3500);
     return () => {
       clearTimeout(fallback);
@@ -133,7 +133,7 @@ const Splashscreen = () => {
         recordStartupStage('splash_timeout_cancelled');
       }
     };
-  }, [replaceWith]);
+  }, [handleNav]);
 
   return (
     <View style={[styles.center, styles.container]}>

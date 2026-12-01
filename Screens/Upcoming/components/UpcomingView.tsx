@@ -27,6 +27,7 @@ import { IDownloadData, ILiveContent, IVODContent } from '@/types/api/content.ty
 import { resolvePlaybackSource } from '@/components/video/playbackConfig';
 import {requireRegisteredUser} from '@/Utils/guestAccess';
 import {useGuestAccessStore} from '@/store/guestAccess.store';
+import {registerCurrentNotificationDevice} from '@/Utils/notificationDevice';
 
 
 interface Props {
@@ -101,6 +102,27 @@ const UpcomingView = ({
 
     const previousValue = remindMe;
     const nextValue = !previousValue;
+
+    if (nextValue) {
+      try {
+        const deviceRegistered = await registerCurrentNotificationDevice();
+        if (!deviceRegistered) {
+          Alert.alert(
+            'Notifications are off',
+            'Allow notifications for Reeplay so we can alert you when this title becomes available.',
+          );
+          return;
+        }
+      } catch (error) {
+        console.log(error);
+        Alert.alert(
+          'Could not enable reminders',
+          'Check your notification permission and connection, then try again.',
+        );
+        return;
+      }
+    }
+
     reminderActionVersion.current += 1;
     setRemindMe(nextValue);
     setIsReminderUpdating(true);

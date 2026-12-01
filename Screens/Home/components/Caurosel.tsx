@@ -414,12 +414,11 @@ const Caurosel = ({
             }}
             replaceDefaultContent={
               <AppView className="flex-row items-center justify-center">
-                {!contentIsPaid ? (
+                {!contentIsPaid &&
+                !(isSeriesContent && item.vidClass === 'free') ? (
                   <AppText className="text-[15px] text-white font-ROBOTO_700">
                     {isSeriesContent
-                      ? item.vidClass === 'free'
-                        ? 'Free'
-                        : storeDisplayPrice
+                      ? storeDisplayPrice
                       : live
                       ? `${item.currency ?? ''}${item.amount ?? ''}`
                       : storeDisplayPrice}

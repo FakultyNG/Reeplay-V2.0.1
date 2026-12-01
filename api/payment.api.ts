@@ -1,5 +1,4 @@
 import {apiCall} from './profile.api';
-import {BASE_URL} from '@env';
 import {
   IAuthPaymentResponse,
   ICreatePaymentResponse,
@@ -19,7 +18,7 @@ export type StoreProductConfig = {
   accessDays: number;
   referencePrice: {amount: number; currency: 'USD'};
   products: {apple: string; google: string};
-  accountTokens: {apple: string; google: string};
+  accountTokens: {apple: string; google: string} | null;
 };
 
 export const getStoreProduct = async (videoId: string, seasonId?: string) =>

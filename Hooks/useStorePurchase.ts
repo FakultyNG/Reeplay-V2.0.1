@@ -20,6 +20,7 @@ import {
   StoreProductPrice,
   StorePriceTarget,
 } from '@/Utils/storePricing';
+import {requireRegisteredUser} from '@/Utils/guestAccess';
 
 type Target = StorePriceTarget;
 
@@ -76,13 +77,13 @@ const fetchLocalizedProduct = async (
   throw new Error('The App Store is refreshing your local price. Please try again.');
 };
 
-async function loadProductConfig(target: Target) {
+async function loadProductConfig(target: Target, forceRefresh = false) {
   const key = productConfigKey(target);
   const cached = productConfigCache.get(key);
-  if (cached) return cached;
+  if (!forceRefresh && cached) return cached;
 
   const inFlight = productConfigRequests.get(key);
-  if (inFlight) return inFlight;
+  if (!forceRefresh && inFlight) return inFlight;
 
   const request = getStoreProduct(target.videoId, target.seasonId).then(response => {
     if (!response.ok || !response.data) {
@@ -173,7 +174,10 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
     setBusy(launch);
     let nextConfig: StoreProductConfig;
     try {
-      nextConfig = await loadProductConfig(target);
+      // Price preparation is allowed for guests. A purchase always refreshes
+      // the config after sign-in so cached guest metadata can never be used as
+      // authenticated account-token data.
+      nextConfig = await loadProductConfig(target, launch);
     } catch (error) {
       setBusy(false);
       if (launch) {
@@ -203,6 +207,10 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
         return;
       }
 
+      if (!nextConfig.accountTokens) {
+        throw new Error('Sign in to purchase this content');
+      }
+
       pendingRef.current = {...target, productId};
       await requestPurchase({
         type: 'in-app',
@@ -228,7 +236,10 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
     [load],
   );
   const purchase = useCallback(
-    (target: Target) => load(target, true),
+    (target: Target) => {
+      if (!requireRegisteredUser()) return Promise.resolve();
+      return load(target, true);
+    },
     [load],
   );
 

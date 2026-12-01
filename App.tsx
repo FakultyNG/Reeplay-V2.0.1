@@ -23,8 +23,6 @@ import {
 } from 'react-native';
 import {
   authGet,
-  authMultiRemove,
-  authRemove,
   authSet,
   AUTH_MMKV_KEYS,
 } from './Utils/authMmkv';
@@ -32,7 +30,7 @@ import {addEventListener} from '@react-native-community/netinfo';
 import NetInfo from '@react-native-community/netinfo';
 import Orientation from 'react-native-orientation-locker';
 import './global.css';
-import {appPersistStorage, useAppPersistStore} from './store/zustand.store';
+import {useAppPersistStore} from './store/zustand.store';
 import NetworkComponent from './components/NetworkComponent';
 import SessionComponent from './components/SessionComponent';
 import ModalComponent from './components/LockComponent';
@@ -46,9 +44,6 @@ import {
 import {SocketContextProvider} from './context/socketContent';
 import ErrorBoundaryWrapper from './context/ErrorBoundary';
 import routes from '@/navigation/routes';
-import {BASE_URL} from '@env';
-import {clearTokens} from '@/Utils/secureTokenStorage';
-import {clearContentCache} from '@/Utils/contentMmkv';
 import {
   getCardDetailsSetting,
   getGuestAccessSetting,
@@ -92,9 +87,7 @@ import {
 import codePush from '@revopush/react-native-code-push';
 
 const LEFT_APP_TIME = AUTH_MMKV_KEYS.LEFT_APP_TIME;
-const API_ENVIRONMENT_KEY = 'API_BASE_URL';
 const STARTUP_REQUEST_TIMEOUT_MS = 5000;
-const LOCAL_STARTUP_FALLBACK_MS = 2000;
 
 const StartupScreen = () => {
   useEffect(() => {
@@ -175,7 +168,6 @@ function App(): React.JSX.Element {
   const {
     isGuest,
     setEnabled: setGuestAccessEnabled,
-    setGuest,
     showLoginRequired,
     hideLoginRequired,
     needsAuthRedirect,
@@ -186,64 +178,20 @@ function App(): React.JSX.Element {
   useCardDetailsVisibilityStore(state => state.libraryEnabled);
 
   useEffect(() => {
-    let isMounted = true;
-    let localStartupDeadlineReached = false;
+    // Rendering must never wait for synchronous JSI storage. On some iOS
+    // release/simulator starts, the first encrypted MMKV read can block the JS
+    // thread, which also prevents a timer-based fallback from firing.
     recordStartupStage('local_startup_timeout_armed');
-    const localStartupFallback = setTimeout(() => {
-      if (isMounted) {
-        localStartupDeadlineReached = true;
-        recordStartupStage('local_startup_timeout');
-        recordStartupFailure(
-          'local_initialization_timeout',
-          new Error('Local initialization exceeded its render deadline'),
-        );
-        setIsBackendEnvironmentReady(true);
-      }
-    },
-    LOCAL_STARTUP_FALLBACK_MS);
+    recordStartupStage('local_startup_timeout_cancelled');
+    recordStartupStage('local_environment_ready');
+    setIsBackendEnvironmentReady(true);
+  }, []);
 
-    const migrateBackendEnvironment = async () => {
-      let hasSkipped = false;
-      try {
-        hasSkipped = (await authGet(AUTH_MMKV_KEYS.HAS_SKIPPED)) === 'true';
-        setGuest(hasSkipped);
-        const previousBaseUrl = await authGet(API_ENVIRONMENT_KEY);
-        if (previousBaseUrl !== BASE_URL) {
-          await clearTokens();
-          await authMultiRemove([
-            AUTH_MMKV_KEYS.USER,
-            AUTH_MMKV_KEYS.HAS_SET_NEWPIN,
-            AUTH_MMKV_KEYS.HAS_LOCK_APP,
-            AUTH_MMKV_KEYS.LEFT_APP_TIME,
-            AUTH_MMKV_KEYS.HAS_SKIPPED,
-          ]);
-          clearContentCache();
-          appPersistStorage.clearAll();
-          useAppPersistStore.setState({
-            userDetails: undefined,
-            isSessionExpired: false,
-            isLock: false,
-            biometrics: false,
-            downloadedList: [],
-          });
-          await authSet(API_ENVIRONMENT_KEY, BASE_URL);
-          hasSkipped = false;
-        }
-      } catch (error) {
-        recordStartupFailure('local_environment_initialization', error);
-      } finally {
-        // Local migration is the only work that must finish before navigation.
-        // Never hide the splash behind Railway, DNS, or a captive network.
-        if (isMounted) {
-          clearTimeout(localStartupFallback);
-          if (!localStartupDeadlineReached) {
-            recordStartupStage('local_startup_timeout_cancelled');
-          }
-          recordStartupStage('local_environment_ready');
-          setIsBackendEnvironmentReady(true);
-        }
-      }
+  useEffect(() => {
+    if (!isBackendEnvironmentReady) return;
 
+    let cancelled = false;
+    const refreshRemoteSettings = async () => {
       try {
         const [guestSetting, , cardDetailsSetting] = await Promise.all([
           Promise.race([
@@ -268,13 +216,14 @@ function App(): React.JSX.Element {
             ),
           ]),
         ]);
+        if (cancelled) return;
+
         if (guestSetting?.ok && guestSetting.data?.data) {
           const enabled = guestSetting.data.data.enabled;
           setGuestAccessEnabled(enabled);
-          setGuest(enabled && hasSkipped);
-          if (!enabled && hasSkipped) {
-            await authRemove(AUTH_MMKV_KEYS.HAS_SKIPPED);
-            await clearTokens();
+          if (!enabled && useGuestAccessStore.getState().isGuest) {
+            await endGuestSession();
+            useGuestAccessStore.getState().requestAuthRedirect();
           }
         }
         if (cardDetailsSetting?.ok && cardDetailsSetting.data?.data) {
@@ -287,13 +236,12 @@ function App(): React.JSX.Element {
       }
     };
 
-    migrateBackendEnvironment();
+    void refreshRemoteSettings();
 
     return () => {
-      isMounted = false;
-      clearTimeout(localStartupFallback);
+      cancelled = true;
     };
-  }, [setGuest, setGuestAccessEnabled]);
+  }, [isBackendEnvironmentReady, setGuestAccessEnabled]);
 
   useEffect(() => {
     const tokenSubscription = messaging().onTokenRefresh(token => {

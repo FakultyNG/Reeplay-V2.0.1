@@ -70,4 +70,51 @@ describe('localized store pricing', () => {
       ),
     ).toBe('$1.00');
   });
+
+  it('uses StoreKits localized price while its storefront lookup is still starting', () => {
+    expect(
+      localizedStorePrice(
+        {currency: 'NGN', displayPrice: '₦1,600', price: 1600},
+        'UNKNOWN',
+      ),
+    ).toBe('₦1,600');
+  });
+
+  it('formats StoreKits own amount and currency when its display label is absent', () => {
+    const result = localizedStorePrice(
+      {currency: 'NGN', displayPrice: '', price: 1600},
+      'UNKNOWN',
+    );
+
+    expect(result).toContain('₦');
+    expect(result).toContain('1,600');
+  });
+
+  it('uses the localized Google Play one-time offer price when the top-level price is empty', () => {
+    expect(
+      localizedStorePrice(
+        {
+          currency: '',
+          displayPrice: '',
+          oneTimePurchaseOfferDetailsAndroid: [
+            {
+              formattedPrice: '₦1,600.00',
+              priceAmountMicros: '1600000000',
+              priceCurrencyCode: 'NGN',
+            },
+          ],
+        },
+        'ANDROID',
+      ),
+    ).toBe('₦1,600.00');
+  });
+
+  it('supports the legacy Android localized price field', () => {
+    expect(
+      localizedStorePrice(
+        {localizedPrice: '₦2,500.00', currency: 'NGN'},
+        'ANDROID',
+      ),
+    ).toBe('₦2,500.00');
+  });
 });

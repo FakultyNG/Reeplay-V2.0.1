@@ -31,7 +31,7 @@ type PendingPurchase = Target & {productId: string; intentId?: string};
 const productConfigCache = new Map<string, StoreProductConfig>();
 const productConfigRequests = new Map<string, Promise<StoreProductConfig>>();
 const displayPriceCache = new Map<string, string>();
-const IOS_PRICE_FETCH_ATTEMPTS = 3;
+const PRICE_FETCH_ATTEMPTS = 6;
 const processingPurchases = new Set<string>();
 
 const isAlreadyOwnedError = (error: unknown) =>
@@ -65,32 +65,54 @@ const fetchLocalizedProduct = async (
   initialStorefront: string,
 ) => {
   let storefront = initialStorefront;
-  const attempts = Platform.OS === 'ios' ? IOS_PRICE_FETCH_ATTEMPTS : 1;
+  let productWasFound = false;
 
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
+  for (let attempt = 0; attempt < PRICE_FETCH_ATTEMPTS; attempt += 1) {
     const storeProducts = await fetchStoreProducts({
       skus: [productId],
       type: 'in-app',
-    });
+    }).catch(() => []);
     const product = storeProducts?.find(item => item.id === productId);
-    if (!product) throw new Error('Store pricing is unavailable');
+    productWasFound ||= Boolean(product);
 
-    // Storefront can become available or change while StoreKit initializes.
-    // Read it again after the product query so the price and cache key describe
-    // the same active App Store account.
-    const latestStorefront = await currentStorefront();
-    if (latestStorefront !== 'UNKNOWN') storefront = latestStorefront;
+    if (product) {
+      // Storefront can become available or change while StoreKit initializes.
+      // Read it again after the product query so the price and cache key describe
+      // the same active App Store account.
+      const latestStorefront = await currentStorefront();
+      if (latestStorefront !== 'UNKNOWN') storefront = latestStorefront;
 
-    const displayPrice =
-      Platform.OS === 'ios' && storefront === 'UNKNOWN'
-        ? null
-        : localizedStorePrice(product as StoreProductPrice, storefront);
-    if (displayPrice) return {displayPrice, storefront};
+      // StoreKit's Product already contains the authoritative localized amount
+      // and currency. A storefront lookup can briefly be unavailable during
+      // startup, so UNKNOWN must not suppress an otherwise valid StoreKit price.
+      const displayPrice = localizedStorePrice(
+        product as StoreProductPrice,
+        storefront,
+      );
+      if (displayPrice) return {displayPrice, storefront};
+    }
 
-    if (attempt + 1 < attempts) await wait(250 * (attempt + 1));
+    if (attempt + 1 < PRICE_FETCH_ATTEMPTS) {
+      // StoreKit/Play Billing can still be warming up immediately after app
+      // launch. Retry automatically with a short bounded backoff while the
+      // button remains empty; the user should not have to trigger a refresh.
+      await wait(Math.min(300 * 2 ** attempt, 3_000));
+    }
   }
 
-  throw new Error('The App Store is refreshing your local price. Please try again.');
+  if (!productWasFound) {
+    throw new Error(
+      Platform.OS === 'ios'
+        ? 'This title is not available from the App Store right now.'
+        : 'This title is not available from Google Play right now.',
+    );
+  }
+
+  throw new Error(
+    Platform.OS === 'ios'
+      ? 'The App Store is refreshing your local price. Please try again.'
+      : 'Google Play is refreshing your local price. Please try again.',
+  );
 };
 
 async function loadProductConfig(target: Target, forceRefresh = false) {

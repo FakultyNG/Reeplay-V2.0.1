@@ -1,9 +1,24 @@
 export type StorePriceTarget = {videoId: string; seasonId?: string};
 
+type AndroidOneTimeOfferPrice = {
+  formattedPrice?: string | null;
+  priceAmountMicros?: string | number | null;
+  priceCurrencyCode?: string | null;
+};
+
 export type StoreProductPrice = {
   currency?: string | null;
   displayPrice?: string | null;
+  formattedPrice?: string | null;
+  localizedPrice?: string | null;
+  oneTimePurchaseOfferDetailsAndroid?:
+    | AndroidOneTimeOfferPrice
+    | AndroidOneTimeOfferPrice[]
+    | null;
+  originalPriceAndroid?: string | null;
   price?: number | null;
+  priceAmountMicros?: string | number | null;
+  priceCurrencyCode?: string | null;
 };
 
 const STOREFRONT_CURRENCIES: Record<string, string> = {
@@ -36,6 +51,40 @@ const formatNaira = (amount: number) =>
     maximumFractionDigits: 2,
   }).format(amount);
 
+const formatStoreAmount = (amount: number, currency: string) => {
+  if (currency === 'NGN') return formatNaira(amount);
+
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return '';
+  }
+};
+
+const firstAndroidOffer = (product: StoreProductPrice) => {
+  const details = product.oneTimePurchaseOfferDetailsAndroid;
+  return Array.isArray(details) ? details[0] : details;
+};
+
+const numericPrice = (
+  product: StoreProductPrice,
+  offer?: AndroidOneTimeOfferPrice | null,
+) => {
+  if (typeof product.price === 'number' && Number.isFinite(product.price)) {
+    return product.price;
+  }
+
+  const micros = offer?.priceAmountMicros ?? product.priceAmountMicros;
+  const numericMicros = typeof micros === 'string' ? Number(micros) : micros;
+  return typeof numericMicros === 'number' && Number.isFinite(numericMicros)
+    ? numericMicros / 1_000_000
+    : null;
+};
+
 /**
  * StoreKit is the source of truth for both the amount and currency. The
  * Nigerian storefront must never render stale USD metadata while StoreKit is
@@ -47,8 +96,24 @@ export const localizedStorePrice = (
   product: StoreProductPrice,
   storefront: string,
 ) => {
-  const displayPrice = product.displayPrice?.trim() ?? '';
-  const currency = product.currency?.trim().toUpperCase() ?? '';
+  const androidOffer = firstAndroidOffer(product);
+  const currency = (
+    product.currency ||
+    androidOffer?.priceCurrencyCode ||
+    product.priceCurrencyCode ||
+    ''
+  )
+    .trim()
+    .toUpperCase();
+  const amount = numericPrice(product, androidOffer);
+  const displayPrice = (
+    product.displayPrice ||
+    product.localizedPrice ||
+    androidOffer?.formattedPrice ||
+    product.formattedPrice ||
+    product.originalPriceAndroid ||
+    (amount !== null && currency ? formatStoreAmount(amount, currency) : '')
+  ).trim();
   const expectedCurrency = expectedCurrencyForStorefront(storefront);
 
   if (!displayPrice || (expectedCurrency && currency !== expectedCurrency)) {
@@ -59,9 +124,7 @@ export const localizedStorePrice = (
     expectedCurrency === 'NGN' &&
     /(^|\s)(?:US)?\$|\bUSD\b/i.test(displayPrice)
   ) {
-    return typeof product.price === 'number' && Number.isFinite(product.price)
-      ? formatNaira(product.price)
-      : null;
+    return amount === null ? null : formatNaira(amount);
   }
 
   return displayPrice;

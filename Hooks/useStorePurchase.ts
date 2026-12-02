@@ -5,12 +5,13 @@ import {
   fetchProducts as fetchStoreProducts,
   finishTransaction as finishStoreTransaction,
   getAvailablePurchases,
+  getPendingTransactionsIOS,
   getStorefront,
   Purchase,
   useIAP,
 } from 'react-native-iap';
 import {
-  createGoogleStorePurchaseIntent,
+  createStorePurchaseIntent,
   getStoreProduct,
   StoreProductConfig,
   verifyStorePurchase,
@@ -26,7 +27,11 @@ import {
 import {requireRegisteredUser} from '@/Utils/guestAccess';
 
 type Target = StorePriceTarget;
-type PendingPurchase = Target & {productId: string; intentId?: string};
+type PendingPurchase = Target & {
+  productId: string;
+  intentId?: string;
+  accountToken?: string;
+};
 type ProcessPurchaseOptions = {recovery?: boolean; silent?: boolean};
 
 const productConfigCache = new Map<string, StoreProductConfig>();
@@ -40,6 +45,12 @@ const isAlreadyOwnedError = (error: unknown) =>
   error !== null &&
   'code' in error &&
   error.code === ErrorCode.AlreadyOwned;
+
+const isDuplicatePurchaseError = (error: unknown) =>
+  typeof error === 'object' &&
+  error !== null &&
+  'code' in error &&
+  error.code === 'duplicate-purchase';
 
 const googleProfileId = (purchase: Purchase) =>
   'obfuscatedProfileIdAndroid' in purchase
@@ -165,6 +176,7 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
     if (provider === 'apple' && !fallbackPending) return Promise.resolve(false);
 
     const operation = (async () => {
+      let completed = false;
       try {
         const verified = await verifyStorePurchase({
           provider,
@@ -173,7 +185,7 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
           recovery: provider === 'google' && options.recovery,
           productId: purchase.productId,
           transactionId: provider === 'apple' ? purchase.transactionId ?? purchase.id : undefined,
-          purchaseToken: provider === 'google' ? purchase.purchaseToken ?? undefined : undefined,
+          purchaseToken: purchase.purchaseToken ?? undefined,
           videoId: provider === 'apple' ? fallbackPending?.videoId : undefined,
           seasonId: provider === 'apple' ? fallbackPending?.seasonId : undefined,
         });
@@ -181,6 +193,7 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
         // Google one-time products are reusable consumables. This must run only
         // after Railway has verified the token and durably granted entitlement.
         await finishStoreTransaction({purchase, isConsumable: true});
+        completed = true;
         if (!options.silent) ToastNotification('success', 'Access unlocked for 30 days');
         await onGranted?.();
         return true;
@@ -194,6 +207,7 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
         return false;
       } finally {
         if (
+          completed &&
           pendingRef.current?.productId === purchase.productId &&
           (!intentId || pendingRef.current.intentId === intentId)
         ) {
@@ -234,11 +248,29 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
     }
   }, [processPurchase]);
 
+  const recoverPendingApplePurchase = useCallback(async (
+    pending: PendingPurchase | null = pendingRef.current,
+    silent = false,
+  ) => {
+    if (!pending) return false;
+    const purchases = await getPendingTransactionsIOS();
+    const owned = purchases.find(purchase => purchase.productId === pending.productId);
+    if (!owned) return false;
+    const recovered = await processPurchase(owned, pending, {recovery: true, silent});
+    return recovered;
+  }, [processPurchase]);
+
   const {connected, requestPurchase} = useIAP({
     onPurchaseSuccess: purchase => {
       void processPurchase(purchase);
     },
     onPurchaseError: error => {
+      if (Platform.OS === 'ios' && isDuplicatePurchaseError(error)) {
+        void recoverPendingApplePurchase(pendingRef.current, true).finally(() => {
+          setBusy(false);
+        });
+        return;
+      }
       if (Platform.OS === 'android' && isAlreadyOwnedError(error)) {
         void recoverOwnedPurchase().catch(recoveryError => {
           ToastNotification(
@@ -342,29 +374,42 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
         throw new Error('Sign in to purchase this content');
       }
 
-      let intentId: string | undefined;
-      if (Platform.OS === 'android') {
-        const intentResponse = await createGoogleStorePurchaseIntent(target);
-        if (!intentResponse.ok || !intentResponse.data) {
-          throw new Error(intentResponse.data?.message || 'Could not prepare this purchase');
-        }
-        const intent = intentResponse.data.data;
-        if (intent.productId !== productId) {
-          throw new Error('Google Play product does not match this content');
-        }
-        intentId = intent.intentId;
+      if (Platform.OS === 'ios') {
+        // Recover transactions left unfinished by older builds before creating
+        // a new order. The selected title supplies the missing legacy target;
+        // all new transactions use a durable title-specific intent below.
+        const legacyPending = {...target, productId};
+        if (await recoverPendingApplePurchase(legacyPending)) return;
       }
 
-      const pending = {...target, productId, intentId};
+      const provider = Platform.OS === 'ios' ? 'apple' : 'google';
+      const intentResponse = await createStorePurchaseIntent({provider, ...target});
+      if (!intentResponse.ok || !intentResponse.data) {
+        throw new Error(intentResponse.data?.message || 'Could not prepare this purchase');
+      }
+      const intent = intentResponse.data.data;
+      if (intent.productId !== productId || intent.provider !== provider) {
+        throw new Error('Store product does not match this content');
+      }
+      if (provider === 'apple' && !intent.accountToken) {
+        throw new Error('Apple purchase order is missing its account token');
+      }
+
+      const pending = {
+        ...target,
+        productId,
+        intentId: intent.intentId,
+        accountToken: intent.accountToken,
+      };
       pendingRef.current = pending;
       await requestPurchase({
         type: 'in-app',
         request: {
-          apple: {sku: productId, appAccountToken: nextConfig.accountTokens.apple},
+          apple: {sku: productId, appAccountToken: pending.accountToken},
           google: {
             skus: [productId],
             obfuscatedAccountId: nextConfig.accountTokens.google,
-            obfuscatedProfileId: intentId,
+            obfuscatedProfileId: pending.intentId,
           },
         },
       });
@@ -392,7 +437,13 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
         );
       }
     }
-  }, [connected, recoverOwnedPurchase, requestPurchase, storefrontRefresh]);
+  }, [
+    connected,
+    recoverOwnedPurchase,
+    recoverPendingApplePurchase,
+    requestPurchase,
+    storefrontRefresh,
+  ]);
 
   const prepare = useCallback(
     (target: Target) => load(target, false),

@@ -32,14 +32,14 @@ describe('localized store pricing', () => {
     ).toBe('ios:NGA:series-1:season-2');
   });
 
-  it('requires NGN metadata for the Nigerian storefront', () => {
+  it('keeps the store formatted label when storefront metadata disagrees', () => {
     expect(expectedCurrencyForStorefront('nga')).toBe('NGN');
     expect(
       localizedStorePrice(
         {currency: 'USD', displayPrice: '$1.00', price: 1},
         'NGA',
       ),
-    ).toBeNull();
+    ).toBe('$1.00');
   });
 
   it('keeps Apples localized naira label unchanged', () => {
@@ -51,15 +51,13 @@ describe('localized store pricing', () => {
     ).toBe('₦1,600');
   });
 
-  it('repairs a stale dollar marker using Apples NGN amount', () => {
+  it('does not relabel Apples formatted price from a separate currency field', () => {
     const result = localizedStorePrice(
       {currency: 'NGN', displayPrice: '$1.00', price: 1600},
       'NGA',
     );
 
-    expect(result).toContain('₦');
-    expect(result).toContain('1,600');
-    expect(result).not.toContain('$');
+    expect(result).toBe('$1.00');
   });
 
   it('preserves StoreKit pricing for other storefronts', () => {
@@ -134,16 +132,16 @@ describe('localized store pricing', () => {
     expect(result).toContain('1,600');
   });
 
-  it('does not relabel an explicit dollar price as naira', () => {
+  it('returns an explicit store label even while storefront lookup disagrees', () => {
     expect(
       localizedStorePrice(
         {currency: '', displayPrice: '$0.59', price: 0.59},
         'NGA',
       ),
-    ).toBeNull();
+    ).toBe('$0.59');
   });
 
-  it('rejects a conflicting currency from StoreKits JSON representation', () => {
+  it('uses StoreKits JSON formatted label despite delayed storefront metadata', () => {
     expect(
       localizedStorePrice(
         {
@@ -163,7 +161,7 @@ describe('localized store pricing', () => {
         },
         'NGA',
       ),
-    ).toBeNull();
+    ).toBe('$0.59');
   });
 
   it('uses the localized Google Play one-time offer price when the top-level price is empty', () => {

@@ -146,18 +146,12 @@ const numericPrice = (
   return iosJsonPrice?.price ?? null;
 };
 
-const displayedCurrency = (displayPrice: string) => {
-  if (/(?:₦|\bNGN\b)/i.test(displayPrice)) return 'NGN';
-  if (/(?:^|\s)(?:US)?\$|\bUSD\b/i.test(displayPrice)) return 'USD';
-  return '';
-};
-
 /**
- * StoreKit is the source of truth for both the amount and currency. The
- * Nigerian storefront must never render stale USD metadata while StoreKit is
- * switching accounts/storefronts. In the uncommon case where StoreKit reports
- * NGN but its formatted string still carries a dollar marker, rebuild only the
- * label from StoreKit's own numeric NGN amount (never from an exchange rate).
+ * StoreKit/Google Play is the source of truth for both the amount and currency.
+ * A store-provided formatted label must win over the separate storefront and
+ * currency metadata: those bridge fields can arrive late or disagree briefly,
+ * while the formatted label is the exact value the customer will see in the
+ * purchase sheet. Never convert or relabel that value in the app.
  */
 export const localizedStorePrice = (
   product: StoreProductPrice,
@@ -175,38 +169,24 @@ export const localizedStorePrice = (
     .trim()
     .toUpperCase();
   const amount = numericPrice(product, androidOffer, iosJsonPrice);
-  const displayPrice = (
+  const storeFormattedPrice = (
     product.displayPrice ||
     product.localizedPrice ||
     androidOffer?.formattedPrice ||
     product.formattedPrice ||
     product.originalPriceAndroid ||
     iosJsonPrice?.displayPrice ||
-    (amount !== null && currency ? formatStoreAmount(amount, currency) : '')
+    ''
   ).trim();
+
+  if (storeFormattedPrice) return storeFormattedPrice;
+  if (amount !== null && currency) return formatStoreAmount(amount, currency) || null;
+
+  // Last-resort bridge recovery: StoreKit's numeric price is already in the
+  // active storefront's currency. This only supplies formatting when both the
+  // formatted label and currency code were omitted; it performs no conversion.
   const expectedCurrency = expectedCurrencyForStorefront(storefront);
-  const currencyShownByLabel = displayedCurrency(displayPrice);
-
-  if (expectedCurrency) {
-    // An explicit non-local currency must never be relabelled as local money.
-    if (currency && currency !== expectedCurrency) return null;
-    if (currencyShownByLabel && currencyShownByLabel !== expectedCurrency) {
-      return currency === expectedCurrency && amount !== null
-        ? formatStoreAmount(amount, expectedCurrency)
-        : null;
-    }
-
-    if (displayPrice && (currency === expectedCurrency || currencyShownByLabel === expectedCurrency)) {
-      return displayPrice;
-    }
-
-    // If the bridge omitted currency/label fields but StoreKit supplied its
-    // numeric price, the active storefront determines that price's currency.
-    // This is formatting only; no exchange-rate conversion is performed.
-    if (amount !== null) return formatStoreAmount(amount, expectedCurrency);
-
-    return null;
-  }
-
-  return displayPrice || (amount !== null && currency ? formatStoreAmount(amount, currency) : null);
+  return amount !== null && expectedCurrency
+    ? formatStoreAmount(amount, expectedCurrency) || null
+    : null;
 };

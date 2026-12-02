@@ -10,6 +10,7 @@ export type StoreProductPrice = {
   currency?: string | null;
   displayPrice?: string | null;
   formattedPrice?: string | null;
+  jsonRepresentationIOS?: string | null;
   localizedPrice?: string | null;
   oneTimePurchaseOfferDetailsAndroid?:
     | AndroidOneTimeOfferPrice
@@ -70,9 +71,67 @@ const firstAndroidOffer = (product: StoreProductPrice) => {
   return Array.isArray(details) ? details[0] : details;
 };
 
+type AppleJsonOffer = {
+  currencyCode?: unknown;
+  price?: unknown;
+  priceFormatted?: unknown;
+  type?: unknown;
+};
+
+type AppleJsonProduct = {
+  attributes?: {
+    icuLocale?: unknown;
+    offers?: unknown;
+  };
+};
+
+const nonEmptyString = (value: unknown) =>
+  typeof value === 'string' && value.trim() ? value.trim() : '';
+
+/**
+ * StoreKit includes a JSON representation of Product as well as the typed
+ * fields. Some react-native-iap/OpenIAP bridge combinations have returned the
+ * product ID successfully while dropping one or more typed price fields. Use
+ * Apple's own JSON payload as a fallback; never use backend reference prices
+ * or currency conversion for the store button.
+ */
+const appleJsonPrice = (product: StoreProductPrice) => {
+  if (!product.jsonRepresentationIOS) return null;
+
+  try {
+    const parsed = JSON.parse(product.jsonRepresentationIOS) as AppleJsonProduct;
+    const offers = Array.isArray(parsed.attributes?.offers)
+      ? (parsed.attributes?.offers as AppleJsonOffer[])
+      : [];
+    const offer =
+      offers.find(item => nonEmptyString(item.type).toLowerCase() === 'buy') ??
+      offers[0];
+    const locale = nonEmptyString(parsed.attributes?.icuLocale);
+    const localeCurrency = locale.match(/(?:^|@)currency=([A-Za-z]{3})(?:$|[;@])/i)?.[1];
+    const rawPrice = offer?.price;
+    const numeric =
+      typeof rawPrice === 'number'
+        ? rawPrice
+        : typeof rawPrice === 'string'
+          ? Number(rawPrice)
+          : NaN;
+
+    return {
+      currency: (
+        nonEmptyString(offer?.currencyCode) || localeCurrency || ''
+      ).toUpperCase(),
+      displayPrice: nonEmptyString(offer?.priceFormatted),
+      price: Number.isFinite(numeric) ? numeric : null,
+    };
+  } catch {
+    return null;
+  }
+};
+
 const numericPrice = (
   product: StoreProductPrice,
   offer?: AndroidOneTimeOfferPrice | null,
+  iosJsonPrice?: ReturnType<typeof appleJsonPrice>,
 ) => {
   if (typeof product.price === 'number' && Number.isFinite(product.price)) {
     return product.price;
@@ -80,9 +139,17 @@ const numericPrice = (
 
   const micros = offer?.priceAmountMicros ?? product.priceAmountMicros;
   const numericMicros = typeof micros === 'string' ? Number(micros) : micros;
-  return typeof numericMicros === 'number' && Number.isFinite(numericMicros)
-    ? numericMicros / 1_000_000
-    : null;
+  if (typeof numericMicros === 'number' && Number.isFinite(numericMicros)) {
+    return numericMicros / 1_000_000;
+  }
+
+  return iosJsonPrice?.price ?? null;
+};
+
+const displayedCurrency = (displayPrice: string) => {
+  if (/(?:₦|\bNGN\b)/i.test(displayPrice)) return 'NGN';
+  if (/(?:^|\s)(?:US)?\$|\bUSD\b/i.test(displayPrice)) return 'USD';
+  return '';
 };
 
 /**
@@ -97,35 +164,49 @@ export const localizedStorePrice = (
   storefront: string,
 ) => {
   const androidOffer = firstAndroidOffer(product);
+  const iosJsonPrice = appleJsonPrice(product);
   const currency = (
     product.currency ||
     androidOffer?.priceCurrencyCode ||
     product.priceCurrencyCode ||
+    iosJsonPrice?.currency ||
     ''
   )
     .trim()
     .toUpperCase();
-  const amount = numericPrice(product, androidOffer);
+  const amount = numericPrice(product, androidOffer, iosJsonPrice);
   const displayPrice = (
     product.displayPrice ||
     product.localizedPrice ||
     androidOffer?.formattedPrice ||
     product.formattedPrice ||
     product.originalPriceAndroid ||
+    iosJsonPrice?.displayPrice ||
     (amount !== null && currency ? formatStoreAmount(amount, currency) : '')
   ).trim();
   const expectedCurrency = expectedCurrencyForStorefront(storefront);
+  const currencyShownByLabel = displayedCurrency(displayPrice);
 
-  if (!displayPrice || (expectedCurrency && currency !== expectedCurrency)) {
+  if (expectedCurrency) {
+    // An explicit non-local currency must never be relabelled as local money.
+    if (currency && currency !== expectedCurrency) return null;
+    if (currencyShownByLabel && currencyShownByLabel !== expectedCurrency) {
+      return currency === expectedCurrency && amount !== null
+        ? formatStoreAmount(amount, expectedCurrency)
+        : null;
+    }
+
+    if (displayPrice && (currency === expectedCurrency || currencyShownByLabel === expectedCurrency)) {
+      return displayPrice;
+    }
+
+    // If the bridge omitted currency/label fields but StoreKit supplied its
+    // numeric price, the active storefront determines that price's currency.
+    // This is formatting only; no exchange-rate conversion is performed.
+    if (amount !== null) return formatStoreAmount(amount, expectedCurrency);
+
     return null;
   }
 
-  if (
-    expectedCurrency === 'NGN' &&
-    /(^|\s)(?:US)?\$|\bUSD\b/i.test(displayPrice)
-  ) {
-    return amount === null ? null : formatNaira(amount);
-  }
-
-  return displayPrice;
+  return displayPrice || (amount !== null && currency ? formatStoreAmount(amount, currency) : null);
 };

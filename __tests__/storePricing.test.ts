@@ -90,6 +90,82 @@ describe('localized store pricing', () => {
     expect(result).toContain('1,600');
   });
 
+  it('uses StoreKits JSON representation when the native bridge drops typed price fields', () => {
+    const result = localizedStorePrice(
+      {
+        currency: '',
+        displayPrice: '',
+        jsonRepresentationIOS: JSON.stringify({
+          attributes: {
+            icuLocale: 'en_NG@currency=NGN',
+            offers: [
+              {
+                currencyCode: 'NGN',
+                price: 1600,
+                priceFormatted: '₦1,600.00',
+                type: 'buy',
+              },
+            ],
+          },
+        }),
+      },
+      'NGA',
+    );
+
+    expect(result).toBe('₦1,600.00');
+  });
+
+  it('accepts an explicit naira label when the bridge omits only currency', () => {
+    expect(
+      localizedStorePrice(
+        {currency: '', displayPrice: '₦1,600.00', price: 1600},
+        'NGA',
+      ),
+    ).toBe('₦1,600.00');
+  });
+
+  it('formats StoreKits numeric amount as naira when bridge labels are absent', () => {
+    const result = localizedStorePrice(
+      {currency: '', displayPrice: '', price: 1600},
+      'NGA',
+    );
+
+    expect(result).toContain('₦');
+    expect(result).toContain('1,600');
+  });
+
+  it('does not relabel an explicit dollar price as naira', () => {
+    expect(
+      localizedStorePrice(
+        {currency: '', displayPrice: '$0.59', price: 0.59},
+        'NGA',
+      ),
+    ).toBeNull();
+  });
+
+  it('rejects a conflicting currency from StoreKits JSON representation', () => {
+    expect(
+      localizedStorePrice(
+        {
+          jsonRepresentationIOS: JSON.stringify({
+            attributes: {
+              icuLocale: 'en_US@currency=USD',
+              offers: [
+                {
+                  currencyCode: 'USD',
+                  price: 0.59,
+                  priceFormatted: '$0.59',
+                  type: 'buy',
+                },
+              ],
+            },
+          }),
+        },
+        'NGA',
+      ),
+    ).toBeNull();
+  });
+
   it('uses the localized Google Play one-time offer price when the top-level price is empty', () => {
     expect(
       localizedStorePrice(

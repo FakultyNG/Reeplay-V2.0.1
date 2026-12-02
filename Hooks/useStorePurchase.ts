@@ -27,12 +27,13 @@ import {requireRegisteredUser} from '@/Utils/guestAccess';
 
 type Target = StorePriceTarget;
 type PendingPurchase = Target & {productId: string; intentId?: string};
+type ProcessPurchaseOptions = {recovery?: boolean; silent?: boolean};
 
 const productConfigCache = new Map<string, StoreProductConfig>();
 const productConfigRequests = new Map<string, Promise<StoreProductConfig>>();
 const displayPriceCache = new Map<string, string>();
 const PRICE_FETCH_ATTEMPTS = 6;
-const processingPurchases = new Set<string>();
+const processingPurchases = new Map<string, Promise<boolean>>();
 
 const isAlreadyOwnedError = (error: unknown) =>
   typeof error === 'object' &&
@@ -146,58 +147,91 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
   const [storefrontRefresh, setStorefrontRefresh] = useState(0);
   const loadSequenceRef = useRef(0);
 
-  const processPurchase = useCallback(async (
+  const processPurchase = useCallback((
     purchase: Purchase,
     fallbackPending: PendingPurchase | null = pendingRef.current,
+    options: ProcessPurchaseOptions = {},
   ) => {
     const purchaseKey = purchase.purchaseToken ?? purchase.transactionId ?? purchase.id;
-    if (processingPurchases.has(purchaseKey)) return;
+    const inFlight = processingPurchases.get(purchaseKey);
+    if (inFlight) return inFlight;
 
     const provider = Platform.OS === 'ios' ? 'apple' : 'google';
     const storeIntentId = provider === 'google' ? googleProfileId(purchase) : undefined;
     const intentId = storeIntentId ?? fallbackPending?.intentId;
-    if (fallbackPending && purchase.productId !== fallbackPending.productId) return;
-    if (provider === 'apple' && !fallbackPending) return;
-    if (provider === 'google' && !intentId) return;
-
-    processingPurchases.add(purchaseKey);
-    try {
-      const verified = await verifyStorePurchase({
-        provider,
-        intentId,
-        legacyPurchase: provider === 'google' && !storeIntentId,
-        productId: purchase.productId,
-        transactionId: provider === 'apple' ? purchase.transactionId ?? purchase.id : undefined,
-        purchaseToken: provider === 'google' ? purchase.purchaseToken ?? undefined : undefined,
-        videoId: provider === 'apple' ? fallbackPending?.videoId : undefined,
-        seasonId: provider === 'apple' ? fallbackPending?.seasonId : undefined,
-      });
-      if (!verified.ok) throw new Error(verified.data?.message || 'Purchase verification failed');
-      await finishStoreTransaction({purchase, isConsumable: true});
-      ToastNotification('success', 'Access unlocked for 30 days');
-      await onGranted?.();
-    } catch (error) {
-      ToastNotification('error', error instanceof Error ? error.message : 'Purchase verification failed');
-    } finally {
-      if (
-        pendingRef.current?.productId === purchase.productId &&
-        (!intentId || pendingRef.current.intentId === intentId)
-      ) {
-        pendingRef.current = null;
-      }
-      processingPurchases.delete(purchaseKey);
-      setBusy(false);
+    if (fallbackPending && purchase.productId !== fallbackPending.productId) {
+      return Promise.resolve(false);
     }
+    if (provider === 'apple' && !fallbackPending) return Promise.resolve(false);
+
+    const operation = (async () => {
+      try {
+        const verified = await verifyStorePurchase({
+          provider,
+          intentId,
+          legacyPurchase: provider === 'google' && !storeIntentId,
+          recovery: provider === 'google' && options.recovery,
+          productId: purchase.productId,
+          transactionId: provider === 'apple' ? purchase.transactionId ?? purchase.id : undefined,
+          purchaseToken: provider === 'google' ? purchase.purchaseToken ?? undefined : undefined,
+          videoId: provider === 'apple' ? fallbackPending?.videoId : undefined,
+          seasonId: provider === 'apple' ? fallbackPending?.seasonId : undefined,
+        });
+        if (!verified.ok) throw new Error(verified.data?.message || 'Purchase verification failed');
+        // Google one-time products are reusable consumables. This must run only
+        // after Railway has verified the token and durably granted entitlement.
+        await finishStoreTransaction({purchase, isConsumable: true});
+        if (!options.silent) ToastNotification('success', 'Access unlocked for 30 days');
+        await onGranted?.();
+        return true;
+      } catch (error) {
+        if (!options.silent) {
+          ToastNotification(
+            'error',
+            error instanceof Error ? error.message : 'Purchase verification failed',
+          );
+        }
+        return false;
+      } finally {
+        if (
+          pendingRef.current?.productId === purchase.productId &&
+          (!intentId || pendingRef.current.intentId === intentId)
+        ) {
+          pendingRef.current = null;
+        }
+        processingPurchases.delete(purchaseKey);
+        setBusy(false);
+      }
+    })();
+    processingPurchases.set(purchaseKey, operation);
+    return operation;
   }, [onGranted]);
 
   const recoverOwnedPurchase = useCallback(async (
     pending: PendingPurchase | null = pendingRef.current,
+    silent = false,
   ) => {
     if (!pending) throw new Error('No purchase order is available to restore');
     const purchases = await getAvailablePurchases();
     const owned = purchases.find(purchase => purchase.productId === pending.productId);
     if (!owned) throw new Error('Google Play could not find the unfinished purchase');
-    await processPurchase(owned, pending);
+    // Keep the current intent as a fallback for a genuinely legacy purchase
+    // that has neither a durable backend record nor a Play profile ID. The
+    // backend checks the token's durable record first, so an already-granted
+    // purchase can never be reassigned to this newly selected title.
+    const recovered = await processPurchase(owned, pending, {
+      recovery: true,
+      silent: true,
+    });
+    if (!recovered) {
+      throw new Error('The previous Google Play purchase could not be completed');
+    }
+    if (!silent) {
+      ToastNotification(
+        'success',
+        'Previous purchase completed. You can now buy this title.',
+      );
+    }
   }, [processPurchase]);
 
   const {connected, requestPurchase} = useIAP({
@@ -229,8 +263,8 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
     void getAvailablePurchases()
       .then(async purchases => {
         for (const purchase of purchases) {
-          if (!active || !googleProfileId(purchase)) continue;
-          await processPurchase(purchase, null);
+          if (!active || !purchase.purchaseToken) continue;
+          await processPurchase(purchase, null, {recovery: true, silent: true});
         }
       })
       .catch(() => undefined);

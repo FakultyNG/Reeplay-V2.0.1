@@ -53,15 +53,22 @@ export const verifyStorePurchase = async (data: {
   provider: 'apple' | 'google';
   intentId?: string;
   legacyPurchase?: boolean;
+  recovery?: boolean;
   productId: string;
   transactionId?: string;
   purchaseToken?: string;
   videoId?: string;
   seasonId?: string;
 }) =>
-  await apiCall<IGeneric & {data: {entitlement: {accessEndsAt: string}}}>(baseApi =>
-    baseApi.post('/customers/shared/store-purchases/verify', data),
-  );
+  await apiCall<
+    IGeneric & {
+      data: {
+        entitlement: {accessEndsAt: string};
+        duplicate?: boolean;
+        recovered?: boolean;
+      };
+    }
+  >(baseApi => baseApi.post('/customers/shared/store-purchases/verify', data));
 
 export const handleCreatePayment = async (data: {
   reference: string;

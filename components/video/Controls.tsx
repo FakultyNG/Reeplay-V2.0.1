@@ -66,6 +66,7 @@ interface ControlsProps
   onBrightnessGestureEnd?: () => void
   minimalUi?: boolean
   showQualityControl?: boolean
+  playbackRole?: 'main' | 'trailer' | 'upcoming'
 }
 
 export interface ProgressRef {
@@ -104,6 +105,7 @@ export const Controls = ({
   onBrightnessGestureEnd,
   minimalUi = false,
   showQualityControl = true,
+  playbackRole,
   ...seekbarProps
 }: ControlsProps) => {
   const {logo} = contentData;
@@ -430,11 +432,14 @@ const [pendingSeekProgress, setPendingSeekProgress] =
             {/* BOTTOM PART */}
             <View className={isFullscreeen ? 'mb-1' : undefined}>
               {!isFullscreeen && (
-                <View className="ml-auto mr-3 mb-1">
+                <View className="ml-auto mr-3 mb-1 flex-row items-center gap-x-5">
                   <Mute
                     isMuted={isMuted}
                     onMutePress={onMutePress}
                   />
+                  {playbackRole === 'trailer' && !disableFullscreen && (
+                    <Fullscreen onToggleFullScreen={onToggleFullScreen} />
+                  )}
                 </View>
               )}
 
@@ -562,11 +567,6 @@ const [pendingSeekProgress, setPendingSeekProgress] =
                       <CTAButton
                         handleCTAFunc={handleCTAFunc}
                         ctaType={ctaType}
-                      />
-                    )}
-                    {!disableFullscreen && !isFullscreeen && (
-                      <Fullscreen
-                        onToggleFullScreen={onToggleFullScreen}
                       />
                     )}
                   </View>

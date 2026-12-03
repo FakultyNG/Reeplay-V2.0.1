@@ -12,10 +12,13 @@ export const Fullscreen = memo(
   }: FullscreenProps) => {
     return (
       <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="View fullscreen"
+        hitSlop={10}
         onPress={onToggleFullScreen}
-        // style={[styles.extraControl]}
+        style={styles.extraControl}
       >
-        <FullscreenIcon />
+        <FullscreenIcon width={22} height={22} />
       </TouchableOpacity>
     );
   }
@@ -23,7 +26,9 @@ export const Fullscreen = memo(
 
 const styles = StyleSheet.create({
   extraControl: {
-    color: 'white',
-    padding: 8,
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

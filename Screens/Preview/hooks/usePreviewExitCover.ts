@@ -1,16 +1,14 @@
 import {useEffect, useRef, useState} from 'react';
 
-/** Remount trailer + brief cover after leaving fullscreen to hide orientation flash. */
+/** Briefly cover the trailer after rotation without remounting/restarting playback. */
 export function usePreviewExitCover(isFullscreen: boolean) {
   const [showExitCover, setShowExitCover] = useState(false);
-  const [headerMountKey, setHeaderMountKey] = useState(0);
   const wasFullscreenRef = useRef(isFullscreen);
   const exitCoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (wasFullscreenRef.current && !isFullscreen) {
       setShowExitCover(true);
-      setHeaderMountKey(k => k + 1);
       if (exitCoverTimerRef.current) {
         clearTimeout(exitCoverTimerRef.current);
       }
@@ -30,5 +28,5 @@ export function usePreviewExitCover(isFullscreen: boolean) {
     };
   }, []);
 
-  return {showExitCover, headerMountKey};
+  return {showExitCover, headerMountKey: 0};
 }

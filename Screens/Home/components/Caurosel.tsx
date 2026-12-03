@@ -210,6 +210,15 @@ const Caurosel = ({
   const openPaywallOrPlay = async () => {
     if (isResolvingPlayback) return;
     if (isSeriesContent) {
+      if (item.vidClass === 'free' && handleVODPlay) {
+        try {
+          setIsResolvingPlayback(true);
+          await handleVODPlay();
+        } finally {
+          setIsResolvingPlayback(false);
+        }
+        return;
+      }
       openPreview();
       return;
     }

@@ -27,8 +27,12 @@ import {generateGradientColors} from '@/Utils/contentUtils';
 import LiveEmptyState from '@/Screens/Live/components/LiveEmptyState';
 import {FHomeIcon} from '@/assets/icons';
 import {queueAnalyticsEvent} from '@/api/analytics.api';
-import {fetchVODSource} from '@/api/content.api';
+import {fetchSeasonsForSeries, fetchVODSource} from '@/api/content.api';
 import ToastNotification from '@/components/ToastNotifications';
+import {
+  getEpisodePlaybackUrl,
+  normalizeSeriesSeasons,
+} from '@/Utils/seriesContent';
 
 const SLIDER_HEIGHT =
   Platform.OS === 'ios' ? Size.getHeight() * 0.59 : Size.getHeight() * 0.62;
@@ -251,6 +255,76 @@ const HeroCarousel = memo(function HeroCarousel({
             watchLive={makeFullscreen}
             handleVODPlay={async () => {
               if (!('adminId' in item) || !setFullscreenContent) return;
+
+              const isSeries = (item.type ?? '')
+                .toLowerCase()
+                .includes('series');
+              if (isSeries) {
+                const seasonsResponse = await fetchSeasonsForSeries({
+                  _id: item._id,
+                  pagination: {page: 1, limit: 50},
+                });
+                const firstSeason = normalizeSeriesSeasons(
+                  seasonsResponse.ok ? seasonsResponse.data?.data ?? [] : [],
+                ).sort((a, b) => a.serial_number - b.serial_number)[0];
+                const episodes = [...(firstSeason?.episodes ?? [])].sort(
+                  (a, b) => (a.episodeNumber ?? 0) - (b.episodeNumber ?? 0),
+                );
+                const firstEpisode = episodes[0];
+                if (!firstSeason || !firstEpisode) {
+                  ToastNotification(
+                    'error',
+                    'This series does not have an episode ready to play yet.',
+                  );
+                  return;
+                }
+
+                const episodeResponse = await fetchVODSource(
+                  firstEpisode._id,
+                  'episode',
+                );
+                const episodeSource = episodeResponse.ok
+                  ? episodeResponse.data?.data?.source?.trim()
+                  : '';
+                if (!episodeSource) {
+                  ToastNotification(
+                    'error',
+                    episodeResponse.data?.message ||
+                      'This episode is not ready to play. Please try again shortly.',
+                  );
+                  return;
+                }
+
+                const playlist: IDownloadData[] = episodes.map(episode => ({
+                  _id: episode._id,
+                  desc: episode.description,
+                  landscapePhoto: item.landscapePhoto,
+                  portraitPhoto: item.portraitPhoto,
+                  pg: item.pg,
+                  title: episode.title,
+                  seriesTitle: item.title,
+                  seasonNumber: firstSeason.serial_number,
+                  episodeNumber: episode.episodeNumber,
+                  episodeTitle: episode.title,
+                  video: getEpisodePlaybackUrl(episode),
+                  size: '',
+                  type: item.type,
+                  viewsCount: episode.viewsCount,
+                  vidClass: item.vidClass,
+                  playbackRole: episode.video ? 'main' : 'trailer',
+                }));
+
+                setFullscreenContent({
+                  ...playlist[0],
+                  video: episodeSource,
+                  castVideo: episodeSource,
+                  playbackRole: 'main',
+                  playlist,
+                  playlistIndex: 0,
+                });
+                makeFullscreen?.();
+                return;
+              }
 
               const response = await fetchVODSource(item._id, 'vod');
               const source = response.ok

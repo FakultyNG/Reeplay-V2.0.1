@@ -12,11 +12,13 @@ import {
   resolvePlaybackSource,
 } from '@/components/video/playbackConfig';
 import {fetchVODSource} from '@/api/content.api';
+import FastImage from 'react-native-fast-image';
 
 export interface VideoOrientationProps {
   setFullscreen: () => void;
   isFullscreen: boolean;
   content: IVODContent;
+  suppressTrailerPlayback?: boolean;
 }
 
 const fillStyle = StyleSheet.create({
@@ -30,6 +32,7 @@ const P_Header = ({
   setFullscreen,
   isFullscreen,
   content,
+  suppressTrailerPlayback = false,
 }: VideoOrientationProps) => {
   const playerRef = useRef<VideoPlayerRef>(null);
   const [videoURL, setVideoURL] = useState<string>('');
@@ -38,6 +41,10 @@ const P_Header = ({
     let active = true;
 
     async function handleVideo() {
+      if (suppressTrailerPlayback && !isFullscreen) {
+        setVideoURL('');
+        return;
+      }
       const sourceType =
         !isFullscreen || content.type === 'series' ? 'trailer' : 'vod';
       const response = await fetchVODSource(content._id, sourceType);
@@ -64,11 +71,27 @@ const P_Header = ({
     return () => {
       active = false;
     };
-  }, [content._id, content.trailer, content.type, isFullscreen]);
+  }, [
+    content._id,
+    content.trailer,
+    content.type,
+    isFullscreen,
+    suppressTrailerPlayback,
+  ]);
 
   const coverUri = content.landscapePhoto || content.portraitPhoto;
   const youtubeEmbedUrl = getYouTubeEmbedUrl(videoURL);
   const isTrailerPlayback = !isFullscreen || content.type === 'series';
+
+  if (suppressTrailerPlayback && !isFullscreen) {
+    return (
+      <FastImage
+        source={{uri: coverUri}}
+        style={fillStyle.fill}
+        resizeMode={FastImage.resizeMode.cover}
+      />
+    );
+  }
 
   return (
     <View style={fillStyle.fill} className="overflow-hidden">

@@ -165,6 +165,20 @@ export const ContentItem = ({
       ? imageStyle.width
       : Size.calcWidth(117);
   const cardGap = typeof style?.marginRight === 'number' ? style.marginRight : 0;
+  const openPreview = (autoPlayMain = false) => {
+    if (!item?._id) return;
+    const type = (item.type ?? '').toLowerCase();
+    dispatch(setPreviewContent(item));
+    navigate(routes.PREVIEW_SCREEN, {
+      content: type.includes('series')
+        ? previewContentType['tv series']
+        : type.includes('video')
+          ? previewContentType['music video']
+          : previewContentType.film,
+      videoURL: item.trailer ?? '',
+      autoPlayMain,
+    });
+  };
 
   return (
     <View className="relative" style={{width: cardWidth, marginRight: cardGap}}>
@@ -177,21 +191,7 @@ export const ContentItem = ({
       <TouchableOpacity
         activeOpacity={0.7}
         style={[style, styles.container, {marginRight: 0}]}
-        onPress={() => {
-          if (!item?._id) {
-            return;
-          }
-          const type = (item.type ?? '').toLowerCase();
-          dispatch(setPreviewContent(item));
-          navigate(routes.PREVIEW_SCREEN, {
-            content: type.includes('series')
-              ? previewContentType['tv series']
-              : type.includes('video')
-                ? previewContentType['music video']
-                : previewContentType.film,
-            videoURL: item.trailer ?? '',
-          });
-        }}>
+        onPress={() => openPreview(false)}>
         <AppView
           style={imageStyle}
           className="w-full rounded-[5px] overflow-hidden">
@@ -216,9 +216,18 @@ export const ContentItem = ({
           </AppView>
         )}
         {showPlayButton && (
-          <View style={styles.playBtn}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`Play ${item.title}`}
+            activeOpacity={0.75}
+            hitSlop={12}
+            style={styles.playBtn}
+            onPress={event => {
+              event.stopPropagation();
+              openPreview(true);
+            }}>
             <PlayVideoIcon />
-          </View>
+          </TouchableOpacity>
         )}
         {linearGradient && (
           <LinearGradient

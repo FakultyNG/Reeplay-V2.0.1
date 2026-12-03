@@ -48,7 +48,7 @@ interface Props {
   live?: boolean;
   colors: string[];
   watchLive?:() => void
-   handleVODTrailer?: () => void
+   handleVODPlay?: () => Promise<void>
 }
 
 const Caurosel = ({
@@ -57,7 +57,7 @@ const Caurosel = ({
   currentIndex,
   live,
   watchLive,
-  handleVODTrailer
+  handleVODPlay
 }: Props) => {
   const { navigate } = useNavigation<RootNav>();
   const [imgLoad, setImgLoad] = useState<boolean>(false);
@@ -69,6 +69,7 @@ const Caurosel = ({
   const dispatch = useAppDispatch()
   const [contentIsPaid, setContentIsPaid] = useState<boolean>(item && 'adminId' in item ? false : !!(item as ILiveContent)?.canView)
   const [featuredSeasonId, setFeaturedSeasonId] = useState<string | null>(null);
+  const [isResolvingPlayback, setIsResolvingPlayback] = useState(false);
   const isSeriesContent =
     !live &&
     'adminId' in item &&
@@ -206,17 +207,26 @@ const Caurosel = ({
     });
   };
 
-  const openPaywallOrPlay = () => {
+  const openPaywallOrPlay = async () => {
+    if (isResolvingPlayback) return;
     if (isSeriesContent) {
       openPreview();
       return;
     }
     if (contentIsPaid) {
-      watchLive?.();
       if (live) {
+        watchLive?.();
         dispatch(setFullVideoProps(item));
+        return;
       }
-      handleVODTrailer?.();
+      if (handleVODPlay) {
+        try {
+          setIsResolvingPlayback(true);
+          await handleVODPlay();
+        } finally {
+          setIsResolvingPlayback(false);
+        }
+      }
       return;
     }
     if (!requireRegisteredUser()) return;
@@ -404,7 +414,8 @@ const Caurosel = ({
           />
           <AppButton
             bgColor={colors.RED}
-            onPress={openPaywallOrPlay}
+            onPress={() => void openPaywallOrPlay()}
+            isDisable={isResolvingPlayback}
             style={{
               width: Size.calcHeight(152),
               borderRadius: 4,
@@ -414,7 +425,9 @@ const Caurosel = ({
             }}
             replaceDefaultContent={
               <AppView className="flex-row items-center justify-center">
-                {!contentIsPaid &&
+                {isResolvingPlayback ? (
+                  <ActivityIndicator size="small" color={colors.WHITE} />
+                ) : !contentIsPaid &&
                 !(isSeriesContent && item.vidClass === 'free') ? (
                   <AppText className="text-[15px] text-white font-ROBOTO_700">
                     {isSeriesContent

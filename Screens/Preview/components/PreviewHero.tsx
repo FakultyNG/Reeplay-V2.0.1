@@ -11,6 +11,7 @@ type Props = {
   showExitCover: boolean;
   previewContent: IVODContent;
   onToggleFullscreen: () => void;
+  suppressTrailerPlayback?: boolean;
 };
 
 const PreviewHero = ({
@@ -19,6 +20,7 @@ const PreviewHero = ({
   showExitCover,
   previewContent,
   onToggleFullscreen,
+  suppressTrailerPlayback = false,
 }: Props) => (
   <View
     style={{
@@ -32,6 +34,7 @@ const PreviewHero = ({
       isFullscreen={isFullscreen}
       setFullscreen={onToggleFullscreen}
       content={previewContent}
+      suppressTrailerPlayback={suppressTrailerPlayback}
     />
     {!isFullscreen && showExitCover && (
       <FastImage

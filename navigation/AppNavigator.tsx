@@ -55,6 +55,8 @@ export type RootStackParamList = {
     contentType?: string;
     contentPrice?: string;
     videoURL: string;
+    /** A play-overlay entry should resolve the main asset, not autoplay a trailer. */
+    autoPlayMain?: boolean;
   };
   [routes.LANGUAGE_SCREEN]: undefined;
   [routes.WATCHLIST_SCREEN]: undefined;

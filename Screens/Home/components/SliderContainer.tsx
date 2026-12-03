@@ -27,6 +27,8 @@ import {generateGradientColors} from '@/Utils/contentUtils';
 import LiveEmptyState from '@/Screens/Live/components/LiveEmptyState';
 import {FHomeIcon} from '@/assets/icons';
 import {queueAnalyticsEvent} from '@/api/analytics.api';
+import {fetchVODSource} from '@/api/content.api';
+import ToastNotification from '@/components/ToastNotifications';
 
 const SLIDER_HEIGHT =
   Platform.OS === 'ios' ? Size.getHeight() * 0.59 : Size.getHeight() * 0.62;
@@ -247,24 +249,42 @@ const HeroCarousel = memo(function HeroCarousel({
             }
             live={live}
             watchLive={makeFullscreen}
-            handleVODTrailer={() =>
-              'adminId' in item && setFullscreenContent
-                ? setFullscreenContent({
-                    _id: item._id,
-                    desc: item.description,
-                    landscapePhoto: item.landscapePhoto,
-                    pg: item.pg,
-                    portraitPhoto: item.portraitPhoto,
-                    title: item.title,
-                    video: item.trailer,
-                    size: '30',
-                    type: item.type,
-                    viewsCount: item.viewsCount,
-                    vidClass: item.vidClass,
-                    playbackRole: 'trailer',
-                  })
-                : console.log('')
-            }
+            handleVODPlay={async () => {
+              if (!('adminId' in item) || !setFullscreenContent) return;
+
+              const response = await fetchVODSource(item._id, 'vod');
+              const source = response.ok
+                ? response.data?.data?.source?.trim()
+                : '';
+              if (!source) {
+                ToastNotification(
+                  'error',
+                  response.data?.message ||
+                    'This video is not ready to play. Please try again shortly.',
+                );
+                return;
+              }
+
+              setFullscreenContent({
+                _id: item._id,
+                desc: item.description,
+                landscapePhoto: item.landscapePhoto,
+                pg: item.pg,
+                portraitPhoto: item.portraitPhoto,
+                title: item.title,
+                video: source,
+                castVideo: source,
+                size: '30',
+                type: item.type,
+                viewsCount: item.viewsCount,
+                vidClass: item.vidClass,
+                playbackRole: 'main',
+                releaseYear: item.releaseDate,
+                runtime: item.runtime,
+                isReeplayOriginal: item.isReeplayOriginal,
+              });
+              makeFullscreen?.();
+            }}
           />
         );
       }}

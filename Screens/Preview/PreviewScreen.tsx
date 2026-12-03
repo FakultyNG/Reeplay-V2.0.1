@@ -1,5 +1,5 @@
 import {StatusBar} from 'react-native';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {AppScreen, AppView} from '@/components';
 import colors from '@/configs/colors';
 import useToggle from '@/Hooks/useToggle';
@@ -46,6 +46,7 @@ const PreviewScreen = ({
   const [isFullscreenContent, setFullscreenContent] =
     useState<IDownloadData | null>(null);
   const [isResolvingPlayback, setIsResolvingPlayback] = useState(false);
+  const autoPlayAttemptedRef = useRef(false);
 
   const {showExitCover, headerMountKey} = usePreviewExitCover(isFullscreen);
 
@@ -75,6 +76,7 @@ const PreviewScreen = ({
     usePreviewDownload(previewContent);
 
   const content = route.params.content;
+  const autoPlayMain = route.params.autoPlayMain === true;
   const {
     connected: storeConnected,
     displayPrice: storeDisplayPrice,
@@ -178,6 +180,24 @@ const PreviewScreen = ({
     await purchaseFromStore({videoId: previewContent._id});
   };
 
+  useEffect(() => {
+    if (
+      !autoPlayMain ||
+      autoPlayAttemptedRef.current ||
+      !accessStatus ||
+      !previewContent._id ||
+      previewContent.type === 'series' ||
+      isFullscreen
+    ) {
+      return;
+    }
+
+    autoPlayAttemptedRef.current = true;
+    void handleWatchPress();
+    // This is a one-shot route intent. Playback state changes must not replay it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoPlayMain, accessStatus, isFullscreen, previewContent._id, previewContent.type]);
+
   return (
     <>
       {!(isFullscreenContent && isFullscreen) && (
@@ -204,6 +224,7 @@ const PreviewScreen = ({
             onToggleFullscreen={
               isFullscreen ? makePortrait : makeFullscreen
             }
+            suppressTrailerPlayback={autoPlayMain}
           />
 
           {!isFullscreen && (

@@ -157,6 +157,7 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
   const pendingRef = useRef<PendingPurchase | null>(null);
   const [storefrontRefresh, setStorefrontRefresh] = useState(0);
   const loadSequenceRef = useRef(0);
+  const googleRecoveryRef = useRef<Promise<void> | null>(null);
 
   const processPurchase = useCallback((
     purchase: Purchase,
@@ -251,6 +252,27 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
     }
   }, [processPurchase]);
 
+  const recoverGoogleAlreadyOwned = useCallback((pending: PendingPurchase | null) => {
+    if (googleRecoveryRef.current) return googleRecoveryRef.current;
+
+    const operation = recoverOwnedPurchase(pending)
+      .catch(recoveryError => {
+        ToastNotification(
+          'error',
+          recoveryError instanceof Error
+            ? recoveryError.message
+            : 'The unfinished purchase could not be restored',
+        );
+        throw recoveryError;
+      })
+      .finally(() => {
+        googleRecoveryRef.current = null;
+        setBusy(false);
+      });
+    googleRecoveryRef.current = operation;
+    return operation;
+  }, [recoverOwnedPurchase]);
+
   const recoverPendingApplePurchase = useCallback(async (
     pending: PendingPurchase | null = pendingRef.current,
     silent = false,
@@ -275,15 +297,7 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
         return;
       }
       if (Platform.OS === 'android' && isAlreadyOwnedError(error)) {
-        void recoverOwnedPurchase().catch(recoveryError => {
-          ToastNotification(
-            'error',
-            recoveryError instanceof Error
-              ? recoveryError.message
-              : 'The unfinished purchase could not be restored',
-          );
-          setBusy(false);
-        });
+        void recoverGoogleAlreadyOwned(pendingRef.current).catch(() => undefined);
         return;
       }
       if (error.code !== 'user-cancelled') ToastNotification('error', error.message);
@@ -418,17 +432,7 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
       });
     } catch (error) {
       if (Platform.OS === 'android' && isAlreadyOwnedError(error)) {
-        try {
-          await recoverOwnedPurchase(pendingRef.current);
-        } catch (recoveryError) {
-          ToastNotification(
-            'error',
-            recoveryError instanceof Error
-              ? recoveryError.message
-              : 'The unfinished purchase could not be restored',
-          );
-          setBusy(false);
-        }
+        await recoverGoogleAlreadyOwned(pendingRef.current).catch(() => undefined);
         return;
       }
       pendingRef.current = null;
@@ -442,6 +446,7 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
     }
   }, [
     connected,
+    recoverGoogleAlreadyOwned,
     recoverOwnedPurchase,
     recoverPendingApplePurchase,
     requestPurchase,

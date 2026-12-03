@@ -17,9 +17,7 @@ import {RootNav} from '@/navigation/AppNavigator';
 import routes from '@/navigation/routes';
 import {useGuestAccessStore} from '@/store/guestAccess.store';
 import {
-  selectCategories,
   selectGenres,
-  setCategories,
   setGenres,
 } from '@/store/slices/bannerSlice.slice';
 import {selectUser, setCredentials} from '@/store/slices/userSlice';
@@ -42,19 +40,14 @@ const InterestScreen = () => {
   const route = useRoute<InterestScreenRouteProps>();
   const user = useAppSelector(selectUser);
   const storedGenres = useAppSelector(selectGenres);
-  const storedCategories = useAppSelector(selectCategories);
   const isGuest = useGuestAccessStore(state => state.isGuest);
   const [genreIds, setGenreIds] = useState<string[]>([]);
-  const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const selectedCount = genreIds.length + categoryIds.length;
-  const selectedIds = useMemo(
-    () => new Set([...genreIds, ...categoryIds]),
-    [categoryIds, genreIds],
-  );
+  const selectedCount = genreIds.length;
+  const selectedIds = useMemo(() => new Set(genreIds), [genreIds]);
 
   useEffect(() => {
     let active = true;
@@ -64,45 +57,31 @@ const InterestScreen = () => {
         ? await getGuestInterestPreferences()
         : {
             genreIds: uniqueIds(user.settings_info?.interest_genres),
-            categoryIds: uniqueIds(user.settings_info?.interest_categories),
+            categoryIds: [],
           };
 
       let genres = storedGenres;
-      let categories = storedCategories;
-      if (genres.length === 0 || categories.length === 0) {
-        const [genreResponse, categoryResponse] = await Promise.all([
-          genres.length === 0 ? fetchEnums('genres') : null,
-          categories.length === 0 ? fetchEnums('categories') : null,
-        ]);
+      if (genres.length === 0) {
+        const genreResponse = await fetchEnums('genres');
         const fetchedGenres = genreResponse?.data?.data;
-        const fetchedCategories = categoryResponse?.data?.data;
         if (genreResponse?.ok && Array.isArray(fetchedGenres)) {
           genres = fetchedGenres;
           dispatch(setGenres(genres));
-        }
-        if (categoryResponse?.ok && Array.isArray(fetchedCategories)) {
-          categories = fetchedCategories;
-          dispatch(setCategories(categories));
         }
       }
 
       if (!active) return;
       let nextGenreIds = uniqueIds(preferences.genreIds);
-      let nextCategoryIds = uniqueIds(preferences.categoryIds);
-      if (!isGuest && nextGenreIds.length + nextCategoryIds.length === 0) {
+      if (!isGuest && nextGenreIds.length === 0) {
         const legacyNames = new Set(
           (user.settings_info?.interest ?? []).map(name => name.trim().toLowerCase()),
         );
         nextGenreIds = genres
           .filter(item => legacyNames.has(item.name.toLowerCase()))
           .map(item => item._id);
-        nextCategoryIds = categories
-          .filter(item => legacyNames.has(item.name.toLowerCase()))
-          .map(item => item._id);
       }
       setGenreIds(nextGenreIds);
-      setCategoryIds(nextCategoryIds);
-      if (genres.length === 0 && categories.length === 0) {
+      if (genres.length === 0) {
         setError('Interests could not be loaded. Please try again.');
       }
       setLoadingOptions(false);
@@ -118,11 +97,10 @@ const InterestScreen = () => {
     return () => {
       active = false;
     };
-  }, [dispatch, isGuest, storedCategories, storedGenres, user.settings_info]);
+  }, [dispatch, isGuest, storedGenres, user.settings_info]);
 
-  const toggleInterest = (id: string, type: 'genre' | 'category') => {
-    const setter = type === 'genre' ? setGenreIds : setCategoryIds;
-    setter(currentIds => {
+  const toggleInterest = (id: string) => {
+    setGenreIds(currentIds => {
       if (currentIds.includes(id)) {
         setError('');
         return currentIds.filter(currentId => currentId !== id);
@@ -140,7 +118,7 @@ const InterestScreen = () => {
     setSaving(true);
     setError('');
     try {
-      const preferences = {genreIds, categoryIds};
+      const preferences = {genreIds, categoryIds: []};
       if (isGuest) {
         await saveGuestInterestPreferences(preferences);
       } else {
@@ -174,7 +152,6 @@ const InterestScreen = () => {
   const renderOptions = (
     title: string,
     options: ICategoryData[],
-    type: 'genre' | 'category',
   ) => (
     <AppView className="mt-6">
       <AppText className="text-white text-lg font-LEXEND_600 mb-3">
@@ -186,7 +163,7 @@ const InterestScreen = () => {
           return (
             <TouchableOpacity
               key={option._id}
-              onPress={() => toggleInterest(option._id, type)}
+              onPress={() => toggleInterest(option._id)}
               activeOpacity={1}
               accessibilityRole="checkbox"
               accessibilityState={{checked: selected}}
@@ -237,8 +214,7 @@ const InterestScreen = () => {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.optionsContainer}>
-          {renderOptions('Genres', storedGenres, 'genre')}
-          {renderOptions('Categories', storedCategories, 'category')}
+          {renderOptions('Genres', storedGenres)}
         </ScrollView>
       )}
 

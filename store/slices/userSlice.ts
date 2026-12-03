@@ -34,7 +34,7 @@ const initialState: IProfileSlice = {
       upcoming_events: false,
       new_arrivals: false,
       live_channels: false,
-      video_quality: '',
+      video_quality: 'automatic',
       watchlist: [],
       _id: '',
       user_id: '',

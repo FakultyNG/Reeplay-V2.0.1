@@ -3,7 +3,7 @@ import {
   Pressable,
   StyleSheet,
 } from 'react-native';
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {AppImage, AppText, AppView, TouchableOpacity} from '@/components';
 import SwiperFlatList from 'react-native-swiper-flatlist';
 import fonts from '@/configs/fonts';
@@ -23,6 +23,7 @@ import FastImage from 'react-native-fast-image';
 import {setPreviewContent} from '@/store/slices/previewContentSlice';
 import {getVodRowCache, setVodRowCache} from '@/Utils/contentMmkv';
 import GenrePaginationDots from './GenrePaginationDots';
+import {getPreviewContentTypeKey} from '@/Utils/contentPreview';
 
 const ALL_TAB_ID = '__all__';
 const ALL_TAB: ICategoryData = {
@@ -35,7 +36,8 @@ const ALL_TAB: ICategoryData = {
 const HOME_GENRE_LIMIT = 9;
 
 const SwiperContainer = () => {
-  const genres = useAppSelector(selectGenres) ?? [];
+  const selectedGenres = useAppSelector(selectGenres);
+  const genres = useMemo(() => selectedGenres ?? [], [selectedGenres]);
   const tabs = useMemo(() => [ALL_TAB, ...genres], [genres]);
   const {navigate} = useNavigation<RootNav>();
   const [activeIndex, setActiveIndex] = useState(0);
@@ -43,7 +45,7 @@ const SwiperContainer = () => {
   const [contents, setContents] = useState<Record<string, IVODContent[]>>({});
   const dispatch = useAppDispatch();
 
-  async function fetchTab(tab: ICategoryData) {
+  const fetchTab = useCallback(async (tab: ICategoryData) => {
     if (!tab) {
       return;
     }
@@ -71,7 +73,7 @@ const SwiperContainer = () => {
     } else if (!cached?.length) {
       setContents(prev => ({...prev, [tab.name]: []}));
     }
-  }
+  }, []);
 
   function handleTab(tabName: string, index: number) {
     setActiveIndex(index);
@@ -88,7 +90,7 @@ const SwiperContainer = () => {
     }
     // Default to All (same default-library source as Library).
     fetchTab(tabs[0]);
-  }, [genres]);
+  }, [fetchTab, tabs]);
 
   if (genres.length === 0) {
     return (
@@ -172,7 +174,8 @@ const SwiperContainer = () => {
                       }
                       dispatch(setPreviewContent(item));
                       navigate(routes.PREVIEW_SCREEN, {
-                        content: previewContentType.film,
+                        content:
+                          previewContentType[getPreviewContentTypeKey(item.type)],
                         videoURL: item.trailer ?? '',
                       });
                     }}>

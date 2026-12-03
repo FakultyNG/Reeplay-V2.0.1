@@ -19,7 +19,9 @@ export async function getGuestInterestPreferences(): Promise<InterestPreferences
     const parsed = JSON.parse(raw) as Partial<InterestPreferences>;
     return {
       genreIds: Array.isArray(parsed.genreIds) ? parsed.genreIds : [],
-      categoryIds: Array.isArray(parsed.categoryIds) ? parsed.categoryIds : [],
+      // Categories are no longer user-selectable interests. Keep the field in
+      // the storage contract temporarily so older app builds can interoperate.
+      categoryIds: [],
     };
   } catch {
     return emptyInterestPreferences();
@@ -29,7 +31,10 @@ export async function getGuestInterestPreferences(): Promise<InterestPreferences
 export async function saveGuestInterestPreferences(
   preferences: InterestPreferences,
 ): Promise<void> {
-  await authSet(GUEST_INTERESTS_KEY, JSON.stringify(preferences));
+  await authSet(
+    GUEST_INTERESTS_KEY,
+    JSON.stringify({genreIds: preferences.genreIds, categoryIds: []}),
+  );
 }
 
 export async function clearGuestInterestPreferences(): Promise<void> {

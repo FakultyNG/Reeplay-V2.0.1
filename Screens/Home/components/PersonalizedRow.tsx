@@ -29,22 +29,18 @@ const PersonalizedRow = ({title}: {title?: string}) => {
         const genreIds = isGuest
           ? local?.genreIds ?? []
           : user.settings_info?.interest_genres ?? [];
-        const categoryIds = isGuest
-          ? local?.categoryIds ?? []
-          : user.settings_info?.interest_categories ?? [];
         if (!active) return;
-        setHasPreferences(genreIds.length + categoryIds.length > 0);
+        setHasPreferences(genreIds.length > 0);
         const response = await getPersonalizedContent({
           pagination: {page: 1, limit: 12},
           genreIds,
-          categoryIds,
         });
         if (active && response.ok && response.data) setContent(response.data.data);
         if (active) setLoading(false);
       };
       load().catch(() => active && setLoading(false));
       return () => { active = false; };
-    }, [isGuest, user.settings_info?.interest_categories, user.settings_info?.interest_genres]),
+    }, [isGuest, user.settings_info?.interest_genres]),
   );
 
   if (loading || content.length === 0) return null;

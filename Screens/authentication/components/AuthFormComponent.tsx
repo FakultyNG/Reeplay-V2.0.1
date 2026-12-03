@@ -167,10 +167,12 @@ const AuthFormComponent = ({
             if (profileRes.ok && profileRes.data) {
               const guestPreferences = await getGuestInterestPreferences();
               const hasGuestPreferences =
-                guestPreferences.genreIds.length > 0 ||
-                guestPreferences.categoryIds.length > 0;
+                guestPreferences.genreIds.length > 0;
               if (hasGuestPreferences && await confirmInterestMerge()) {
-                const merged = await replaceInterests(guestPreferences);
+                const merged = await replaceInterests({
+                  genreIds: guestPreferences.genreIds,
+                  categoryIds: [],
+                });
                 if (merged.ok) {
                   await clearGuestInterestPreferences();
                   profileRes = await getProfileDetails();

@@ -251,7 +251,6 @@ export const getDefaultLibrary = async ({pagination, filters = {}}:{pagination:I
         : {genreIds: [], categoryIds: []};
     const preferenceQuery = [
         local.genreIds.length ? `genreIds=${encodeURIComponent(local.genreIds.join(','))}` : '',
-        local.categoryIds.length ? `categoryIds=${encodeURIComponent(local.categoryIds.join(','))}` : '',
     ].filter(Boolean).join('&');
     const filterQuery = [
         filters.search?.trim() ? `search=${encodeURIComponent(filters.search.trim())}` : '',
@@ -288,17 +287,14 @@ export const getDefaultLibrary = async ({pagination, filters = {}}:{pagination:I
 export const getPersonalizedContent = async ({
     pagination,
     genreIds = [],
-    categoryIds = [],
 }: {
     pagination: IPagination;
     genreIds?: string[];
-    categoryIds?: string[];
 }) => {
     const params = [
         `page=${pagination.page}`,
         `limit=${pagination.limit}`,
         ...(genreIds.length ? [`genreIds=${encodeURIComponent(genreIds.join(','))}`] : []),
-        ...(categoryIds.length ? [`categoryIds=${encodeURIComponent(categoryIds.join(','))}`] : []),
     ].join('&');
     const response = await getMergedVodList(
         `/customers/shared/vods/personalized?${params}`,

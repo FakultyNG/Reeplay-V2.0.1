@@ -3,6 +3,7 @@ jest.mock('react-native-video-cache', () => (url: string) => url);
 import {
   getYouTubeEmbedUrl,
   getYouTubeVideoId,
+  maxBitRateForQuality,
   resolvePlaybackSource,
   shouldAttachGoogleAd,
   shouldLoadSubtitles,
@@ -49,6 +50,19 @@ describe('stream source resolution', () => {
         shouldCache: false,
       }),
     );
+  });
+});
+
+describe('video quality defaults', () => {
+  it('uses adaptive automatic quality when no preference has been saved', () => {
+    expect(maxBitRateForQuality(undefined)).toBe(
+      maxBitRateForQuality('automatic'),
+    );
+  });
+
+  it('preserves an explicit user quality choice', () => {
+    expect(maxBitRateForQuality('480p')).toBe(1_500_000);
+    expect(maxBitRateForQuality('1080p')).toBe(6_500_000);
   });
 });
 

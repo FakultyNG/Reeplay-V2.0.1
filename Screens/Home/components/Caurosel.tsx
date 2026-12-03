@@ -36,6 +36,7 @@ import { setFullVideoProps } from '@/store/slices/fullScreenVideo.slice';
 import {requireRegisteredUser} from '@/Utils/guestAccess';
 import {useStorePurchase} from '@/Hooks/useStorePurchase';
 import {normalizeSeriesSeasons} from '@/Utils/seriesContent';
+import type {StorePriceTarget} from '@/Utils/storePricing';
 
 const ITEM_WIDTH = Size.getWidth() * 0.88;
 const WIDTH = Dimensions.get('window').width;
@@ -96,11 +97,20 @@ const Caurosel = ({
             }
           }, [isSeriesContent, item, live]);
 
+  const handlePurchaseGranted = useCallback(
+    (target: StorePriceTarget) => {
+      if (target.videoId === item._id && !target.seasonId) {
+        setContentIsPaid(true);
+      }
+    },
+    [item._id],
+  );
+
   const {
     displayPrice: storeDisplayPrice,
     prepare: prepareStorePurchase,
     purchase: purchaseFromStore,
-  } = useStorePurchase(handleContentStatusUpdate);
+  } = useStorePurchase(handlePurchaseGranted);
 
    useEffect(() => {
      if (!item) {

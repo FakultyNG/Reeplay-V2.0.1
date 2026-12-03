@@ -63,7 +63,7 @@ const PreviewScreen = ({
     handleAddWatchList,
     handleShare,
     getCommentCount,
-    refreshAccess,
+    markAccessGranted,
   } = usePreviewActions({
     isFullscreen,
     isComment,
@@ -82,7 +82,7 @@ const PreviewScreen = ({
     displayPrice: storeDisplayPrice,
     prepare: prepareStorePurchase,
     purchase: purchaseFromStore,
-  } = useStorePurchase(refreshAccess);
+  } = useStorePurchase(markAccessGranted);
 
   useEffect(() => {
     if (

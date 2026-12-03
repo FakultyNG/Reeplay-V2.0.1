@@ -151,7 +151,9 @@ async function loadProductConfig(target: Target, forceRefresh = false) {
   }
 }
 
-export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
+export const useStorePurchase = (
+  onGranted?: (target: Target) => void | Promise<void>,
+) => {
   const [displayPrice, setDisplayPrice] = useState('');
   const [busy, setBusy] = useState(false);
   const pendingRef = useRef<PendingPurchase | null>(null);
@@ -166,7 +168,13 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
   ) => {
     const purchaseKey = purchase.purchaseToken ?? purchase.transactionId ?? purchase.id;
     const inFlight = processingPurchases.get(purchaseKey);
-    if (inFlight) return inFlight;
+    if (inFlight) {
+      if (!fallbackPending) return inFlight;
+      return inFlight.then(async granted => {
+        if (granted) await onGranted?.(fallbackPending);
+        return granted;
+      });
+    }
 
     const provider = Platform.OS === 'ios' ? 'apple' : 'google';
     const storeIntentId = provider === 'google' ? googleProfileId(purchase) : undefined;
@@ -194,12 +202,22 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
           seasonId: fallbackPending?.seasonId,
         });
         if (!verified.ok) throw new Error(verified.data?.message || 'Purchase verification failed');
+        // The backend has already durably granted access at this point. Update
+        // the initiating surface immediately rather than waiting for store
+        // acknowledgement/consumption or a manual content refresh.
+        if (fallbackPending) {
+          try {
+            await onGranted?.(fallbackPending);
+          } catch {
+            // A UI refresh failure must not prevent acknowledgement of a valid
+            // store transaction. Focus/refresh checks will reconcile it later.
+          }
+        }
         // Google one-time products are reusable consumables. This must run only
         // after Railway has verified the token and durably granted entitlement.
         await finishStoreTransaction({purchase, isConsumable: true});
         completed = true;
         if (!options.silent) ToastNotification('success', 'Access unlocked for 30 days');
-        await onGranted?.();
         return true;
       } catch (error) {
         if (!options.silent) {
@@ -287,7 +305,12 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
 
   const {connected, requestPurchase} = useIAP({
     onPurchaseSuccess: purchase => {
-      void processPurchase(purchase);
+      const pending = pendingRef.current;
+      // Each featured card owns a hook instance and receives the native event.
+      // Only the instance that created this order should verify it and update
+      // its content button; orphaned transactions are handled by recovery.
+      if (!pending || pending.productId !== purchase.productId) return;
+      void processPurchase(purchase, pending);
     },
     onPurchaseError: error => {
       if (Platform.OS === 'ios' && isDuplicatePurchaseError(error)) {

@@ -192,6 +192,10 @@ export function usePreviewActions({
     }
   }, [contentType, isGuest, previewContent._id]);
 
+  const markAccessGranted = useCallback(() => {
+    setAccessStatus(true);
+  }, []);
+
   const handleShare = useCallback(() => {
     const shareUrl = buildShareUrl(
       previewContent.type || 'vod',
@@ -271,6 +275,6 @@ export function usePreviewActions({
     handleAddWatchList,
     handleShare,
     getCommentCount,
-    refreshAccess: handleContentStatusUpdate,
+    markAccessGranted,
   };
 }

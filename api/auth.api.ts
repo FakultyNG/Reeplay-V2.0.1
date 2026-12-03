@@ -19,7 +19,10 @@ export const baseApi = create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 12000,
+  // Transactional email providers can occasionally take longer than ordinary
+  // API calls. Do not abandon a successful account creation while its
+  // verification message is being accepted for delivery.
+  timeout: 30000,
   timeoutErrorMessage: 'Request Timed Out',
 });
 

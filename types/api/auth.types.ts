@@ -15,7 +15,13 @@ export interface ISignUpData {
 }
 
 export interface ISignUpDataResponse extends IGeneric {
-  data: null;
+  data: {
+    _id: string;
+    email: string;
+    first_name: string;
+    last_name: string;
+    role: string;
+  };
 }
 
 export interface IVerifyAcc {

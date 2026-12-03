@@ -54,7 +54,7 @@ const isDuplicatePurchaseError = (error: unknown) =>
 
 const googleProfileId = (purchase: Purchase) =>
   'obfuscatedProfileIdAndroid' in purchase
-    ? purchase.obfuscatedProfileIdAndroid ?? undefined
+    ? purchase.obfuscatedProfileIdAndroid?.trim() || undefined
     : undefined;
 
 const wait = (milliseconds: number) =>
@@ -186,8 +186,11 @@ export const useStorePurchase = (onGranted?: () => void | Promise<void>) => {
           productId: purchase.productId,
           transactionId: provider === 'apple' ? purchase.transactionId ?? purchase.id : undefined,
           purchaseToken: purchase.purchaseToken ?? undefined,
-          videoId: provider === 'apple' ? fallbackPending?.videoId : undefined,
-          seasonId: provider === 'apple' ? fallbackPending?.seasonId : undefined,
+          // Include the selected target for legacy unfinished purchases whose
+          // older store transaction has no content-order profile ID. New
+          // purchases remain bound to their signed/store order token.
+          videoId: fallbackPending?.videoId,
+          seasonId: fallbackPending?.seasonId,
         });
         if (!verified.ok) throw new Error(verified.data?.message || 'Purchase verification failed');
         // Google one-time products are reusable consumables. This must run only

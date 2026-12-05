@@ -15,6 +15,7 @@ import Video, {
   type OnLoadData,
   type OnProgressData,
   type OnReceiveAdEventData,
+  type ReactVideoSource,
   type VideoRef,
 } from 'react-native-video';
 import {
@@ -32,7 +33,12 @@ import { VideoPlayerProps } from 'react-native-video-player';
 import { Controls, ProgressRef } from './Controls';
 import { IContentData } from './DynamicVideoComponent';
 import LottieView from 'lottie-react-native';
-import { getSubtitles, registerContinueWatching, updateViewsCount } from '@/api/content.api';
+import {
+  fetchVODSource,
+  getSubtitles,
+  registerContinueWatching,
+  updateViewsCount,
+} from '@/api/content.api';
 import {
   cueTextAtTime,
   ensureWebVtt,
@@ -52,6 +58,7 @@ import {
   isLiveNowPlayback,
   maxBitRateForQuality,
   normalizeCastImageUrl,
+  resolvePlaybackSource,
   shouldAttachGoogleAd,
   shouldLoadSubtitles,
   shouldTreatPlaybackEndAsContentEnd,
@@ -184,6 +191,8 @@ export const RenderVideo = forwardRef<VideoInternalRef, RenderVideoProps>(
   const [isAdPlaying, setIsAdPlaying] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [refreshedSource, setRefreshedSource] =
+    useState<ReactVideoSource | null>(null);
   const session = useCastSession();
   const remoteClient = useRemoteMediaClient();
   const isCasting = !!session && !!remoteClient;
@@ -224,6 +233,20 @@ export const RenderVideo = forwardRef<VideoInternalRef, RenderVideoProps>(
   const isSubtitlePickerOpenRef = useRef(false);
   const subtitleLoadGenerationRef = useRef(0);
   const isBrightnessSlidingRef = useRef(false);
+  const sourceRefreshInFlightRef = useRef(false);
+  const automaticSourceRefreshAttemptedRef = useRef(false);
+
+  const originalSourceUri =
+    typeof source?.uri === 'string' ? source.uri : '';
+  const activeSource = refreshedSource ?? source;
+  const activeSourceUri =
+    typeof activeSource?.uri === 'string' ? activeSource.uri : '';
+
+  const canRefreshPlaybackSource =
+    props.playbackRole !== 'upcoming' &&
+    props.type !== 'live' &&
+    !!props.contentData._id &&
+    /^https?:\/\//i.test(originalSourceUri);
 
   /* ---------------- HELPERS ---------------- */
   const clearControlsTimeout = () => {
@@ -926,7 +949,7 @@ if(isSaveProgress) {
     rest.onEnd?.();
   }, [analyticsContentType, props.contentData._id, repeat, reportAnalyticsProgress]);
 
-  const handlePlaybackError = useCallback(
+  const showPlaybackError = useCallback(
     (error: Parameters<NonNullable<VideoPlayerProps['onError']>>[0]) => {
       setIsBuffering(false);
       setPlaybackError(
@@ -934,7 +957,7 @@ if(isSaveProgress) {
       );
       console.error('[VideoPlayer] playback failed', {
         contentId: props.contentData._id,
-        source: typeof source?.uri === 'string' ? source.uri : '',
+        source: activeSourceUri,
         error,
       });
       const errorValue = error as unknown as {
@@ -954,7 +977,79 @@ if(isSaveProgress) {
       void flushAnalyticsEvents();
       props.onError?.(error);
     },
-    [analyticsContentType, props, source?.uri, videoQuality],
+    [activeSourceUri, analyticsContentType, props, videoQuality],
+  );
+
+  const refreshPlaybackSource = useCallback(async () => {
+    if (!canRefreshPlaybackSource || sourceRefreshInFlightRef.current) {
+      return false;
+    }
+
+    sourceRefreshInFlightRef.current = true;
+    setPlaybackError(null);
+    setIsBuffering(true);
+
+    try {
+      const sourceType =
+        props.playbackRole === 'trailer'
+          ? 'trailer'
+          : props.type === 'series'
+            ? 'episode'
+            : 'vod';
+      const response = await fetchVODSource(
+        props.contentData._id,
+        sourceType,
+      );
+      const freshUri = response.ok
+        ? response.data?.data?.source?.trim() ?? ''
+        : '';
+
+      if (!freshUri) {
+        return false;
+      }
+
+      playbackRequestedAtRef.current = Date.now();
+      playbackReadyReportedRef.current = false;
+      setIsReadyForDisplay(false);
+      setIsPlaying(true);
+      setRefreshedSource(resolvePlaybackSource(freshUri, 'vod'));
+      setReloadKey(value => value + 1);
+      return true;
+    } catch (error) {
+      console.warn('[VideoPlayer] source refresh failed', {
+        contentId: props.contentData._id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    } finally {
+      sourceRefreshInFlightRef.current = false;
+    }
+  }, [
+    canRefreshPlaybackSource,
+    props.contentData._id,
+    props.playbackRole,
+    props.type,
+  ]);
+
+  const handlePlaybackError = useCallback(
+    (error: Parameters<NonNullable<VideoPlayerProps['onError']>>[0]) => {
+      if (sourceRefreshInFlightRef.current) {
+        return;
+      }
+      if (
+        canRefreshPlaybackSource &&
+        !automaticSourceRefreshAttemptedRef.current
+      ) {
+        automaticSourceRefreshAttemptedRef.current = true;
+        void refreshPlaybackSource().then(recovered => {
+          if (!recovered) showPlaybackError(error);
+        });
+        return;
+      }
+
+      showPlaybackError(error);
+    },
+    [canRefreshPlaybackSource, refreshPlaybackSource, showPlaybackError],
   );
 
   useEffect(() => () => {
@@ -969,8 +1064,15 @@ if(isSaveProgress) {
     setIsReadyForDisplay(false);
     setIsBuffering(true);
     setIsPlaying(true);
+    automaticSourceRefreshAttemptedRef.current = false;
+    if (canRefreshPlaybackSource) {
+      void refreshPlaybackSource().then(recovered => {
+        if (!recovered) setReloadKey(value => value + 1);
+      });
+      return;
+    }
     setReloadKey(value => value + 1);
-  }, []);
+  }, [canRefreshPlaybackSource, refreshPlaybackSource]);
 
   const exitPlayer = useCallback(() => {
     setIsPlaying(false);
@@ -995,8 +1097,7 @@ if(isSaveProgress) {
   }));
 
   const castSourceUrl =
-    props.castSourceUrl ||
-    (typeof source?.uri === 'string' ? source.uri : '');
+    (refreshedSource ? activeSourceUri : props.castSourceUrl) || activeSourceUri;
 
   useEffect(() => {
     if (!isCasting || !remoteClient || !castSourceUrl) {
@@ -1103,24 +1204,52 @@ useEffect(() =>{
     // Subtitle lifecycle is keyed by content id above. Do not clear a track
     // here: source URLs can change while HLS is preparing and previously raced
     // the completed subtitle request back to an invisible "Off" state.
-  }, [typeof source?.uri === 'string' ? source.uri : source?.uri]);
+  }, [activeSourceUri]);
 
   useEffect(() => {
-    if (isReadyForDisplay || playbackError || isAdPlaying || !source?.uri) {
+    setRefreshedSource(null);
+    automaticSourceRefreshAttemptedRef.current = false;
+  }, [originalSourceUri]);
+
+  useEffect(() => {
+    if (isReadyForDisplay || playbackError || isAdPlaying || !activeSourceUri) {
       return;
     }
 
     const timeout = setTimeout(() => {
       if (currentTimeRef.current <= 0 && !isAdPlayingRef.current) {
-        setIsBuffering(false);
-        setPlaybackError(
-          'Playback is taking longer than expected. Check your connection and retry.',
-        );
+        if (
+          canRefreshPlaybackSource &&
+          !automaticSourceRefreshAttemptedRef.current
+        ) {
+          automaticSourceRefreshAttemptedRef.current = true;
+          void refreshPlaybackSource().then(recovered => {
+            if (!recovered) {
+              setIsBuffering(false);
+              setPlaybackError(
+                'Playback is taking longer than expected. Check your connection and retry.',
+              );
+            }
+          });
+        } else {
+          setIsBuffering(false);
+          setPlaybackError(
+            'Playback is taking longer than expected. Check your connection and retry.',
+          );
+        }
       }
     }, 25000);
 
     return () => clearTimeout(timeout);
-  }, [isAdPlaying, isReadyForDisplay, playbackError, reloadKey, source?.uri]);
+  }, [
+    activeSourceUri,
+    canRefreshPlaybackSource,
+    isAdPlaying,
+    isReadyForDisplay,
+    playbackError,
+    refreshPlaybackSource,
+    reloadKey,
+  ]);
 
   /* ---------------- RENDER ---------------- */
   return (
@@ -1129,14 +1258,14 @@ useEffect(() =>{
         key={reloadKey}
         ref={videoRef}
         source={{
-          ...source,
-          ...(liveNow && !(source as {type?: string})?.type
+          ...activeSource,
+          ...(liveNow && !(activeSource as {type?: string})?.type
             ? {type: 'm3u8'}
             : null),
-          shouldCache: liveNow ? false : source?.shouldCache,
+          shouldCache: liveNow ? false : activeSource?.shouldCache,
           bufferConfig:
-            source?.bufferConfig ?? getBufferConfigForMode(playbackMode),
-          minLoadRetryCount: source?.minLoadRetryCount ?? 5,
+            activeSource?.bufferConfig ?? getBufferConfigForMode(playbackMode),
+          minLoadRetryCount: activeSource?.minLoadRetryCount ?? 5,
           textTracks:
             subtitlesEnabled && subtitle.length > 0
               ? subtitle

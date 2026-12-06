@@ -195,7 +195,7 @@ export const addReaction = async (data:IReactionData) =>
 export const deleteReaction = async (data:{reactionId:string}) =>
     await apiCall<IGeneric>(baseApi => baseApi.delete<IGeneric>(`/customers/socials/delete/reaction/${data.reactionId}`))
 
-export const hasPaidContentStatus = async (data:{contentType:'live'|'vod', _id:string}) => {
+export const hasPaidContentStatus = async (data:{contentType:'live'|'vod'|'season', _id:string}) => {
     // Guests have no purchases. Avoid an authenticated entitlement request while
     // they are simply browsing; the amount button is what opens the login prompt.
     if (useGuestAccessStore.getState().isGuest) {

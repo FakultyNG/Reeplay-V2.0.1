@@ -82,8 +82,17 @@ const Caurosel = ({
               return;
             }
             if (isSeriesContent) {
-              // Series access is purchased per season, never for the parent VOD.
-              setContentIsPaid(false);
+              // Series access is purchased per season, so resolve the featured
+              // card against the season represented by its play/purchase button.
+              if (!featuredSeasonId) {
+                setContentIsPaid(false);
+                return;
+              }
+              const res = await hasPaidContentStatus({
+                contentType: 'season',
+                _id: featuredSeasonId,
+              });
+              setContentIsPaid(Boolean(res.ok && res.data?.data?.canView));
             } else if(item.vidClass === 'free'){
               setContentIsPaid(true);
             }else{
@@ -95,15 +104,18 @@ const Caurosel = ({
                 setContentIsPaid(false);
               }
             }
-          }, [isSeriesContent, item, live]);
+          }, [featuredSeasonId, isSeriesContent, item, live]);
 
   const handlePurchaseGranted = useCallback(
     (target: StorePriceTarget) => {
-      if (target.videoId === item._id && !target.seasonId) {
+      if (
+        target.videoId === item._id &&
+        (!isSeriesContent || target.seasonId === featuredSeasonId)
+      ) {
         setContentIsPaid(true);
       }
     },
-    [item._id],
+    [featuredSeasonId, isSeriesContent, item._id],
   );
 
   const {

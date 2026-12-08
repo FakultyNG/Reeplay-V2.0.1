@@ -11,13 +11,11 @@ import {IDownloadData} from '@/types/api/content.types';
 import {Dispatch, SetStateAction} from 'react';
 
 type Props = {
-  afterGenres?: boolean;
   makeFullscreen: () => void;
   setFullscreenContent: Dispatch<SetStateAction<IDownloadData | null>>;
 };
 
 const HomeContinueRow = ({
-  afterGenres = false,
   makeFullscreen,
   setFullscreenContent,
 }: Props) => {
@@ -25,7 +23,7 @@ const HomeContinueRow = ({
   const continueWatching = useAppSelector(selectContinueWatching) ?? [];
 
   return (
-    <AppView className={afterGenres ? 'mt-10 pl-5' : 'mt-8 pl-5'}>
+    <AppView className="mt-8 pl-5">
       {continueWatching.length > 0 ? (
         <>
           <AppText className="text-lg text-white font-MANROPE_700">

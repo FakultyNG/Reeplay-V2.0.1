@@ -102,6 +102,13 @@ const HomeScreen = ({
               setFullscreenContent={setFullscreenContent}
             />
 
+            {continueWatching.length > 0 && (
+              <HomeContinueRow
+                makeFullscreen={makeFullscreen}
+                setFullscreenContent={setFullscreenContent}
+              />
+            )}
+
             <Sections
               deferHeavy={deferHeavyRows}
               afterFirstCategory={
@@ -118,14 +125,6 @@ const HomeScreen = ({
                 </AppView>
               }
             />
-
-            {continueWatching.length > 0 && (
-              <HomeContinueRow
-                afterGenres
-                makeFullscreen={makeFullscreen}
-                setFullscreenContent={setFullscreenContent}
-              />
-            )}
 
           </ScrollView>
 

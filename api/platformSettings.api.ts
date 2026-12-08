@@ -31,3 +31,20 @@ type CardDetailsResponse = {
 
 export const getCardDetailsSetting = () =>
   publicApi.get<CardDetailsResponse>('/customers/general/card-details');
+
+export type SplashSoundSetting = {
+  enabled: boolean;
+  soundName: string | null;
+  soundUrl: string | null;
+  version: string;
+  updatedAt?: string;
+};
+
+type SplashSoundResponse = {
+  status: number;
+  message: string;
+  data: SplashSoundSetting;
+};
+
+export const getSplashSoundSetting = () =>
+  publicApi.get<SplashSoundResponse>('/customers/general/splash-sound');

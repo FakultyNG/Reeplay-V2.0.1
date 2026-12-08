@@ -4,7 +4,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import React, {useCallback, useEffect, useRef} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useNavigation} from '@react-navigation/native';
 import {SplashScreenProps} from '@/types/typings';
 import routes from '@/navigation/routes';
@@ -20,6 +20,11 @@ import {
   recordStartupStage,
 } from '@/Utils/startupDiagnostics';
 import {preloadWelcomeAds} from '@/Utils/welcomeAdBootstrap';
+import Video from 'react-native-video';
+import {
+  getCachedSplashSound,
+  refreshSplashSoundCache,
+} from '@/Utils/splashSound';
 
 export const HAS_ONBOARD = AUTH_MMKV_KEYS.HAS_ONBOARD;
 export const hasUserDetails = AUTH_MMKV_KEYS.USER;
@@ -31,6 +36,11 @@ const Splashscreen = () => {
   const setIsSessionExpired = useAppPersistStore(s => s.setIsSessionExpired);
   const hasNavigated = useRef(false);
   const splashDeadlineReached = useRef(false);
+  const animationRef = useRef<LottieView>(null);
+  const splashSound = useRef(getCachedSplashSound()).current;
+  const [animationReady, setAnimationReady] = useState(false);
+  const [audioReady, setAudioReady] = useState(!splashSound.enabled);
+  const [playIntro, setPlayIntro] = useState(false);
 
   const replaceWith = useCallback((destination: 'auth' | 'onboarding', reason: string) => {
     if (hasNavigated.current) return;
@@ -114,7 +124,22 @@ const Splashscreen = () => {
       // Startup remains cache-first when the network is unavailable.
     });
     if (Platform.OS === 'ios') void preloadWelcomeAds();
+    // Cache admin changes for the next launch. Startup always uses the last
+    // known local setting and never waits on a network request.
+    void refreshSplashSoundCache().catch(() => undefined);
   }, [dispatch, setIsSessionExpired]);
+
+  useEffect(() => {
+    if (!splashSound.enabled || audioReady) return;
+    const audioLoadDeadline = setTimeout(() => setAudioReady(true), 700);
+    return () => clearTimeout(audioLoadDeadline);
+  }, [audioReady, splashSound.enabled]);
+
+  useEffect(() => {
+    if (!animationReady || !audioReady || playIntro) return;
+    setPlayIntro(true);
+    requestAnimationFrame(() => animationRef.current?.play(0, 102));
+  }, [animationReady, audioReady, playIntro]);
 
   useEffect(() => {
     // dotLottie completion callbacks have occasionally not fired in iOS
@@ -126,7 +151,7 @@ const Splashscreen = () => {
       // The deadline must be independent of an earlier MMKV/auth read. The
       // previous guarded call could not recover from a stalled first attempt.
       void handleNav();
-    }, Platform.OS === 'ios' ? 6500 : 3500);
+    }, Platform.OS === 'ios' ? 6500 : 4500);
     return () => {
       clearTimeout(fallback);
       if (!splashDeadlineReached.current) {
@@ -139,14 +164,16 @@ const Splashscreen = () => {
     <View style={[styles.center, styles.container]}>
       <StatusBar hidden />
       <LottieView
+        ref={animationRef}
         source={require('@/assets/lottie/ReeplaySplash.lottie')}
-        autoPlay
+        autoPlay={false}
         loop={false}
         speed={1}
         resizeMode="contain"
         style={styles.animation}
         onAnimationLoaded={() => {
           recordStartupStage('splash_animation_loaded');
+          setAnimationReady(true);
         }}
         onAnimationFinish={() => {
           recordStartupStage('splash_animation_finished');
@@ -157,6 +184,21 @@ const Splashscreen = () => {
           void handleNav();
         }}
       />
+      {splashSound.enabled ? (
+        <Video
+          source={splashSound.source}
+          paused={!playIntro}
+          repeat={false}
+          muted={false}
+          volume={1}
+          playInBackground={false}
+          playWhenInactive={false}
+          ignoreSilentSwitch="obey"
+          onLoad={() => setAudioReady(true)}
+          onError={() => setAudioReady(true)}
+          style={styles.audio}
+        />
+      ) : null}
     </View>
   );
 };
@@ -178,5 +220,11 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
     zIndex: 1,
+  },
+  audio: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    opacity: 0,
   },
 });

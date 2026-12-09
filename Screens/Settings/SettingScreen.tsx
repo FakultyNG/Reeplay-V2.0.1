@@ -63,10 +63,6 @@ const SettingScreen = () => {
    const dispatch = useAppDispatch();
     const {
       allow_notifications,
-      upcoming_events,
-      live_channels,
-      new_arrivals,
-      new_services,
     } = useAppSelector(selectUser).settings_info;
     const {biometrics:isBiometrics, setIsBiometrics} = useAppPersistStore();
 
@@ -185,10 +181,6 @@ const SettingScreen = () => {
       }
       const res = await setNotificationPreferences({
         allow_notifications: allow,
-        upcoming_events,
-        new_arrivals,
-        live_channels,
-        new_services,
       });
       if (!res.ok) throw new Error(res.data?.message || 'Unable to save notification settings.');
       if (!allow) await unregisterNotificationDevice();

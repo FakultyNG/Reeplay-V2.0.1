@@ -28,6 +28,8 @@ import { resolvePlaybackSource } from '@/components/video/playbackConfig';
 import {requireRegisteredUser} from '@/Utils/guestAccess';
 import {useGuestAccessStore} from '@/store/guestAccess.store';
 import {registerCurrentNotificationDevice} from '@/Utils/notificationDevice';
+import {useAppSelector} from '@/Hooks/reduxHook';
+import {selectUser} from '@/store/slices/userSlice';
 
 
 interface Props {
@@ -49,6 +51,7 @@ const UpcomingView = ({
 }: Props) => {
   const {width} = useWindowDimensions();
   const isGuest = useGuestAccessStore(state => state.isGuest);
+  const notificationsEnabled = useAppSelector(selectUser).settings_info.allow_notifications;
   const cardWidth = Math.min(width - 40, 680);
   const mediaHeight = Math.round(cardWidth * 9 / 16);
   const isPlaying = playingIndexes.includes(index);
@@ -104,6 +107,13 @@ const UpcomingView = ({
     const nextValue = !previousValue;
 
     if (nextValue) {
+      if (!notificationsEnabled) {
+        Alert.alert(
+          'Notifications are off',
+          'Turn on notifications in Settings before setting a reminder.',
+        );
+        return;
+      }
       try {
         const deviceRegistered = await registerCurrentNotificationDevice();
         if (!deviceRegistered) {

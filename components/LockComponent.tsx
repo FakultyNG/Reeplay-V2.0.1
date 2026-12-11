@@ -1,10 +1,14 @@
-import { View, Text, Modal } from 'react-native'
-import React, { useState } from 'react'
+import { View, Modal } from 'react-native'
+import React, { useEffect, useState } from 'react'
 import GetStartedScreen from '@/Screens/authentication/GetStartedScreen'
 import AppPIN from '@/Screens/authentication/AppPIN'
 
-export const LockComponent = () => {
- const [screen, setScreen] = useState<'getStarted'|'pin'>('getStarted')
+export const LockComponent = ({startAtPin = false}: {startAtPin?: boolean}) => {
+ const [screen, setScreen] = useState<'getStarted'|'pin'>(startAtPin ? 'pin' : 'getStarted')
+
+ useEffect(() => {
+    if (startAtPin) setScreen('pin');
+ }, [startAtPin]);
  
  switch(screen){
     case 'getStarted':
@@ -15,11 +19,11 @@ export const LockComponent = () => {
  }
 }
 
-const ModalComponent = () =>{
+const ModalComponent = ({startAtPin = false}: {startAtPin?: boolean}) =>{
     return(
         <Modal visible style={{backgroundColor:'#000'}}>
             <View className='flex-1 bg-black'>
-            <LockComponent />
+            <LockComponent startAtPin={startAtPin} />
             </View>
         </Modal>
     )

@@ -57,6 +57,7 @@ import {
   queueNotificationOpen,
   registerNotificationOpenHandler,
   registerNotificationReceivedHandler,
+  type NotificationOpenData,
 } from '@/Utils/notificationNavigation';
 import {fetchCastDetails, fetchVODNotificationDetails} from '@/api/content.api';
 import {setPreviewContent} from '@/store/slices/previewContentSlice';
@@ -87,6 +88,7 @@ import {
 import codePush from '@revopush/react-native-code-push';
 
 const LEFT_APP_TIME = AUTH_MMKV_KEYS.LEFT_APP_TIME;
+const HAS_LOCK_APP = AUTH_MMKV_KEYS.HAS_LOCK_APP;
 const STARTUP_REQUEST_TIMEOUT_MS = 5000;
 
 const StartupScreen = () => {
@@ -165,6 +167,9 @@ function App(): React.JSX.Element {
   const [currentRouteName, setCurrentRouteName] = useState<string | undefined>();
   const {isSessionExpired, isLock, setIsLock, setIsSessionExpired} =
     useAppPersistStore();
+  const pendingNotificationAfterUnlock = useRef<NotificationOpenData | null>(null);
+  const [notificationUnlockRequested, setNotificationUnlockRequested] = useState(false);
+  const wasLockedRef = useRef(Boolean(isLock));
   const {
     isGuest,
     setEnabled: setGuestAccessEnabled,
@@ -314,6 +319,84 @@ function App(): React.JSX.Element {
     });
   }, []);
 
+  /**
+   * Notification taps may arrive before AppState's foreground listener has
+   * finished calculating the normal app-lock timeout. Re-evaluate the same
+   * persisted deadline here so a tap can never bypass the PIN gate.
+   */
+  const resolveNotificationLockState = useCallback(async () => {
+    if (useAppPersistStore.getState().isLock === true) return true;
+
+    const lockEnabled = await authGet(HAS_LOCK_APP);
+    if (lockEnabled !== 'true') return false;
+
+    const leftAppTime = await authGet(LEFT_APP_TIME);
+    const deadline = Number(leftAppTime);
+    if (!Number.isFinite(deadline) || Date.now() < deadline) return false;
+
+    setIsLock(true);
+    return true;
+  }, [setIsLock]);
+
+  const openNotificationDestination = useCallback(async (data: NotificationOpenData) => {
+    queueAnalyticsEvent({
+      eventType: 'notification_open',
+      notificationId: String(data._messageId ?? data.notificationId ?? ''),
+    });
+
+    let metadata: Record<string, unknown> = {};
+    try {
+      metadata = data.metadata ? JSON.parse(data.metadata) : {};
+    } catch {
+      metadata = {};
+    }
+
+    const deepLink = String(
+      metadata.deepLink ?? metadata.url ?? metadata.link ?? data.deepLink ?? data.url ?? '',
+    ).trim();
+    if (deepLink && parseShareDeepLink(deepLink)) {
+      await openSharedUrl(deepLink);
+      return;
+    }
+
+    const vodId = String(
+      metadata.vodId ?? metadata.videoId ?? metadata.contentId ??
+      data.vodId ?? data.videoId ?? data.contentId ?? '',
+    );
+    if (vodId) {
+      const response = await fetchVODNotificationDetails({_id: vodId});
+      if (response.ok && response.data?.data) {
+        const vod = response.data.data;
+        store.dispatch(setPreviewContent(vod));
+        const content = vod.type?.includes('series')
+          ? previewContentType['tv series']
+          : vod.type?.includes('video')
+            ? previewContentType['music video']
+            : previewContentType.film;
+        navigationRef.current?.navigate(routes.PREVIEW_SCREEN, {
+          content,
+          videoURL: vod.video ?? '',
+        });
+        return;
+      }
+    }
+
+    if (data.type === 'LIVE_EVENT_REMINDER' || metadata.liveId) {
+      const isLiveNow = data.body?.toLowerCase().includes("it's live now") || metadata.destination === 'live';
+      navigationRef.current?.navigate(routes.TAB_MAIN, {
+        screen:
+          isLiveNow && useLiveFeatureStore.getState().enabled
+            ? routes.LIVE_SCREEN
+            : routes.UPCOMING_SCREEN,
+      });
+      return;
+    }
+
+    navigationRef.current?.navigate(routes.MAIN, {
+      screen: routes.NOTIFICATION_SCREEN,
+    });
+  }, [openSharedUrl]);
+
   useEffect(() => {
     if (!navigationReady) return;
     const subscription = Linking.addEventListener('url', event => {
@@ -340,52 +423,37 @@ function App(): React.JSX.Element {
     if (!navigationReady) return;
 
     return registerNotificationOpenHandler(async data => {
-      queueAnalyticsEvent({
-        eventType: 'notification_open',
-        notificationId: String(data._messageId ?? data.notificationId ?? ''),
-      });
-      let metadata: Record<string, unknown> = {};
-      try {
-        metadata = data.metadata ? JSON.parse(data.metadata) : {};
-      } catch {
-        metadata = {};
-      }
-
-      const vodId = String(metadata.vodId ?? metadata.videoId ?? metadata.contentId ?? '');
-      if (vodId) {
-        const response = await fetchVODNotificationDetails({_id: vodId});
-        if (response.ok && response.data?.data) {
-          const vod = response.data.data;
-          store.dispatch(setPreviewContent(vod));
-          const content = vod.type?.includes('series')
-            ? previewContentType['tv series']
-            : vod.type?.includes('video')
-              ? previewContentType['music video']
-              : previewContentType.film;
-          navigationRef.current?.navigate(routes.PREVIEW_SCREEN, {
-            content,
-            videoURL: vod.video ?? '',
-          });
-          return;
-        }
-      }
-
-      if (data.type === 'LIVE_EVENT_REMINDER' || metadata.liveId) {
-        const isLiveNow = data.body?.toLowerCase().includes("it's live now") || metadata.destination === 'live';
-        navigationRef.current?.navigate(routes.TAB_MAIN, {
-          screen:
-            isLiveNow && useLiveFeatureStore.getState().enabled
-              ? routes.LIVE_SCREEN
-              : routes.UPCOMING_SCREEN,
-        });
+      if (await resolveNotificationLockState()) {
+        pendingNotificationAfterUnlock.current = data;
+        setNotificationUnlockRequested(true);
         return;
       }
 
-      navigationRef.current?.navigate(routes.MAIN, {
-        screen: routes.NOTIFICATION_SCREEN,
-      });
+      await openNotificationDestination(data);
     });
-  }, [navigationReady]);
+  }, [navigationReady, openNotificationDestination, resolveNotificationLockState]);
+
+  useEffect(() => {
+    const currentlyLocked = Boolean(isLock);
+    const wasLocked = wasLockedRef.current;
+    wasLockedRef.current = currentlyLocked;
+
+    if (!navigationReady || currentlyLocked || !wasLocked) return;
+    const pending = pendingNotificationAfterUnlock.current;
+    if (!pending) {
+      setNotificationUnlockRequested(false);
+      return;
+    }
+
+    pendingNotificationAfterUnlock.current = null;
+    setNotificationUnlockRequested(false);
+    // AppPIN resets the navigator to the main tab as it unlocks. Route the
+    // notification on the next turn so that reset has completed first.
+    const timer = setTimeout(() => {
+      void openNotificationDestination(pending);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [isLock, navigationReady, openNotificationDestination]);
 
   useEffect(() => {
     if (!needsAuthRedirect || !navigationRef.current) return;
@@ -648,7 +716,7 @@ function App(): React.JSX.Element {
           }}>
           <NavigationMountDiagnostics />
           {stage !== 'downloadScreen' && <AppNavigator />}
-          {isLock && <ModalComponent />}
+          {isLock && <ModalComponent startAtPin={notificationUnlockRequested} />}
           {showSessionModal && <SessionComponent />}
           <LoginRequiredModal onLogin={openLogin} />
           {network === false && <NetworkComponent 

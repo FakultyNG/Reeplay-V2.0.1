@@ -16,7 +16,7 @@ import { EyeIcon, EyeIcon_C } from '@/assets/icons';
 import useToggle from '@/Hooks/useToggle';
 import { useNavigation } from '@react-navigation/native';
 import routes from '@/navigation/routes';
-import { handleLoginAPI, handleSignUpAPI, resendToken } from '@/api/auth.api';
+import { handleAppleLoginAPI, handleLoginAPI, handleSignUpAPI, resendToken } from '@/api/auth.api';
 import { WEB_CLIENT_ID } from '@env';
 import { getProfileDetails, armAuthGrace, replaceInterests } from '@/api/profile.api';
 import { useAppDispatch } from '@/Hooks/reduxHook';
@@ -39,6 +39,7 @@ import TermScreen from '@/Screens/support/TermScreen';
 import {clearGuestInterestPreferences, getGuestInterestPreferences} from '@/Utils/interestPreferences';
 import {useGuestAccessStore} from '@/store/guestAccess.store';
 import {registerCurrentNotificationDevice} from '@/Utils/notificationDevice';
+import { appleAuth, AppleButton } from '@invertase/react-native-apple-authentication';
 
 
 const regex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
@@ -96,166 +97,126 @@ const AuthFormComponent = ({
     useGuestAccessStore.getState().setGuest(false);
   }
 
+  async function completeLogin(res: any) {
+    const raw = res.data as unknown as Record<string, unknown>;
+    const loginData = (raw.data ?? raw) as {
+      accessToken?: string;
+      refreshToken?: string;
+      token?: string;
+      access_token?: string;
+      refresh_token?: string;
+    };
+    const accessToken = loginData.accessToken ?? loginData.token ?? loginData.access_token;
+    const refreshToken = loginData.refreshToken ?? loginData.refresh_token;
+
+    if (!accessToken) {
+      setError('Login succeeded but no access token was returned.');
+      setTimeout(() => setError(''), 5000);
+      return;
+    }
+
+    await saveTokens({accessToken, refreshToken});
+    armAuthGrace(60_000);
+    setIsSessionExpired(false);
+
+    let profileRes = await getProfileDetails();
+    const banner = await bannerApi();
+    const categories = await fetchEnums('categories');
+    const genres = await fetchEnums('genres');
+    if (banner.ok && banner.data) dispatch(setBannerContent(banner.data.data));
+    if (categories.ok && Array.isArray(categories.data?.data)) dispatch(setCategories(categories.data.data));
+    if (genres.ok && Array.isArray(genres.data?.data)) dispatch(setGenres(genres.data.data));
+
+    if (!profileRes.ok || !profileRes.data) {
+      setError('Logged in but could not load your profile. Try again.');
+      setTimeout(() => setError(''), 5000);
+      return;
+    }
+
+    const guestPreferences = await getGuestInterestPreferences();
+    if (guestPreferences.genreIds.length > 0 && await confirmInterestMerge()) {
+      const merged = await replaceInterests({genreIds: guestPreferences.genreIds, categoryIds: []});
+      if (merged.ok) {
+        await clearGuestInterestPreferences();
+        profileRes = await getProfileDetails();
+      }
+    }
+    if (!profileRes.ok || !profileRes.data) {
+      setError('Logged in but could not refresh your profile. Try again.');
+      setTimeout(() => setError(''), 5000);
+      return;
+    }
+    if (profileRes.data.data.profile.settings_info.allow_notifications) {
+      await registerCurrentNotificationDevice();
+    }
+    await authSet(hasUserDetails, JSON.stringify(profileRes.data.data));
+    if (profileRes.data.data.profile.pin) await authSet(HAS_SET_NEWPIN, profileRes.data.data.profile.pin);
+    dispatch(setCredentials(profileRes.data.data));
+    armAuthGrace(60_000);
+    setIsSessionExpired(false);
+
+    if (!isSession) reset({index: 0, routes: [{name: routes.TAB_MAIN}]});
+    resetState();
+  }
+
   async function handleLogin() {
     if (email === '' && password === '') {
       setError('Invalid Credentials');
-      setTimeout(() => {
-        setError('');
-      }, 2000);
-    } else {
-      try {
-        setLoading(true);
-        if (regex.test(email)) {
-          const res = await handleLoginAPI({
-            email: email.trim(),
-            password,
-          });
-          if (res.ok && res.data) {
-            const raw = res.data as unknown as Record<string, unknown>;
-            const loginData = (raw.data ?? raw) as {
-              accessToken?: string;
-              refreshToken?: string;
-              token?: string;
-              access_token?: string;
-              refresh_token?: string;
-            };
-            const accessToken =
-              loginData.accessToken ??
-              loginData.token ??
-              loginData.access_token;
-            const refreshToken =
-              loginData.refreshToken ?? loginData.refresh_token;
-            console.log('[auth] login response tokens', {
-              hasAccessToken: !!accessToken,
-              accessTokenLen: accessToken?.length ?? 0,
-              hasRefreshToken: !!refreshToken,
-              refreshTokenLen: refreshToken?.length ?? 0,
-              loginDataKeys: Object.keys(loginData),
-              rawTopKeys: Object.keys(raw),
-            });
-            if (!accessToken) {
-              console.log('[auth] login payload keys', Object.keys(loginData));
-              setError('Login succeeded but no access token was returned.');
-              setTimeout(() => setError(''), 5000);
-              return;
-            }
+      setTimeout(() => setError(''), 2000);
+      return;
+    }
 
-            await saveTokens({accessToken, refreshToken});
-            // Prevent home boot / FCM 401s from wiping this fresh session.
-            armAuthGrace(60_000);
-            setIsSessionExpired(false);
-
-            let profileRes = await getProfileDetails();
-            console.log('[auth] post-login profile', {
-              ok: profileRes.ok,
-              status: profileRes.status,
-              problem: profileRes.problem,
-            });
-            const banner = await bannerApi();
-            const categories = await fetchEnums('categories');
-            const genres = await fetchEnums('genres');
-            if (banner.ok && banner.data) dispatch(setBannerContent(banner.data.data))
-            const categoryItems = categories.data?.data;
-            const genreItems = genres.data?.data;
-            if (categories.ok && Array.isArray(categoryItems)) {
-              dispatch(setCategories(categoryItems))
-            }
-            if (genres.ok && Array.isArray(genreItems)) {
-              dispatch(setGenres(genreItems))
-            }
-
-            if (profileRes.ok && profileRes.data) {
-              const guestPreferences = await getGuestInterestPreferences();
-              const hasGuestPreferences =
-                guestPreferences.genreIds.length > 0;
-              if (hasGuestPreferences && await confirmInterestMerge()) {
-                const merged = await replaceInterests({
-                  genreIds: guestPreferences.genreIds,
-                  categoryIds: [],
-                });
-                if (merged.ok) {
-                  await clearGuestInterestPreferences();
-                  profileRes = await getProfileDetails();
-                }
-              }
-              if (!profileRes.ok || !profileRes.data) {
-                setError('Logged in but could not refresh your profile. Try again.');
-                setTimeout(() => setError(''), 5000);
-                return;
-              }
-              if (profileRes.data.data.profile.settings_info.allow_notifications) {
-                await registerCurrentNotificationDevice();
-              }
-              await authSet(
-                hasUserDetails,
-                JSON.stringify(profileRes.data.data),
-              );
-              if (profileRes.data.data.profile.pin && profileRes.data.data.profile.pin !== '')
-                await authSet(
-                  HAS_SET_NEWPIN,
-                  profileRes.data.data.profile.pin,
-                );
-              dispatch(setCredentials(profileRes.data.data));
-              armAuthGrace(60_000);
-              setIsSessionExpired(false);
-
-              if (!isSession) {
-                reset({
-                  index: 0,
-                  routes: [
-                    {
-                      name: routes.TAB_MAIN,
-                    },
-                  ],
-                });
-              }
-              resetState();
-            } else {
-              console.log(
-                '[auth] profile after login failed',
-                profileRes.status,
-                profileRes.problem,
-              );
-              setError('Logged in but could not load your profile. Try again.');
-              setTimeout(() => setError(''), 5000);
-            }
-          } else {
-            const loginMessage =
-              res.data?.message?.split(':').pop()?.trim() ?? '';
-            if (
-              loginMessage.toLowerCase() ===
-              'user account not verified, check your email for verification code'
-            ) {
-              let userData = {
-                email,
-              };
-              nav.navigate(routes.VEERIFY_PHONE, {
-                userDetails: userData,
-              });
-            } else {
-              setError(
-                loginMessage ||
-                'Couldn’t sign you in. Please try again.',
-              );
-              setTimeout(() => {
-                setError('');
-              }, 5000);
-            }
-          }
-        } else {
-          setError('Enter a valid email address.');
-          setTimeout(() => {
-            setError('');
-          }, 2000);
-        }
-      } catch {
-        setError('Couldn’t sign you in. Please try again.');
-        setTimeout(() => {
-          setError('');
-        }, 2000);
-      } finally {
-        setLoading(false);
+    try {
+      setLoading(true);
+      if (!regex.test(email)) {
+        setError('Enter a valid email address.');
+        return;
       }
+      const res = await handleLoginAPI({email: email.trim(), password});
+      if (res.ok && res.data) {
+        await completeLogin(res);
+        return;
+      }
+
+      const loginMessage = res.data?.message?.split(':').pop()?.trim() ?? '';
+      if (loginMessage.toLowerCase() === 'user account not verified, check your email for verification code') {
+        nav.navigate(routes.VEERIFY_PHONE, {userDetails: {email}});
+      } else {
+        setError(loginMessage || 'Couldn’t sign you in. Please try again.');
+        setTimeout(() => setError(''), 5000);
+      }
+    } catch {
+      setError('Couldn’t sign you in. Please try again.');
+      setTimeout(() => setError(''), 2000);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleAppleLogin() {
+    if (Platform.OS !== 'ios') return;
+
+    try {
+      setLoading(true);
+      const credential = await appleAuth.performRequest({
+        requestedOperation: appleAuth.Operation.LOGIN,
+        requestedScopes: [appleAuth.Scope.FULL_NAME, appleAuth.Scope.EMAIL],
+      });
+      if (!credential.identityToken) throw new Error('Apple did not return an identity token');
+
+      const res = await handleAppleLoginAPI({
+        identityToken: credential.identityToken,
+        firstName: credential.fullName?.givenName ?? undefined,
+        lastName: credential.fullName?.familyName ?? undefined,
+      });
+      if (res.ok && res.data) await completeLogin(res);
+      else setError(res.data?.message?.split(':').pop()?.trim() || 'Couldn’t sign you in with Apple.');
+    } catch (error: any) {
+      if (error?.code !== appleAuth.Error.CANCELED) {
+        setError('Couldn’t sign you in with Apple. Please try again.');
+      }
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -437,29 +398,36 @@ const AuthFormComponent = ({
 
       {screen === 'login' && (
         <>
-          <View style={{ marginTop: Size.calcHeight(24) }} className='flex-row w-full items-center gap-x-1.5'>
-            <View className='flex-1'>
-              <AppButton
-                isLoading={loading}
-                title="Login"
-                bgColor={colors.RED}
-                onPress={handleLogin}
-                style={{
-                  borderRadius: 0,
-                  borderTopLeftRadius: 4,
-                  borderBottomLeftRadius: 4,
-                  width: '100%',
-                  // paddingVertical: 0,
-                  // height:10
-                }}
-                labelStyle={{ fontSize: 16 }}
-              />
-            </View>
+          <AppView style={{ marginTop: Size.calcHeight(24) }} className="w-full">
+            <AppButton
+              isLoading={loading}
+              title="Login"
+              bgColor={colors.RED}
+              onPress={handleLogin}
+              style={{
+                borderRadius: 4,
+                width: '100%',
+                paddingVertical: Size.calcHeight(15.8),
+              }}
+              labelStyle={{ fontSize: 16 }}
+            />
+          </AppView>
 
-            <TouchableOpacity activeOpacity={.7} className='opacity-40 w-[65px] h-[54px] items-center justify-center bg-[#fff4f4] rounded-r-[4px]'>
-              <GoogleIcon />
-            </TouchableOpacity>
-          </View>
+          {Platform.OS === 'ios' && (
+            <AppView className="w-full items-center" style={{marginTop: Size.calcHeight(18)}}>
+              <View style={styles.loginDivider}>
+                <View style={styles.loginDividerLine} />
+                <AppText style={styles.loginDividerText}>or continue with</AppText>
+                <View style={styles.loginDividerLine} />
+              </View>
+              <AppleButton
+                buttonStyle={AppleButton.Style.BLACK}
+                buttonType={AppleButton.Type.SIGN_IN}
+                onPress={handleAppleLogin}
+                style={styles.appleButton}
+              />
+            </AppView>
+          )}
 
           {/* {!isSession && <AppButton
             title="Skip"
@@ -626,5 +594,26 @@ const styles = StyleSheet.create({
   underline: {
     textDecorationLine: 'underline',
     textDecorationColor: '#379AE6',
+  },
+  loginDivider: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: Size.calcHeight(14),
+  },
+  loginDividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: '#454954',
+  },
+  loginDividerText: {
+    color: '#9095A0',
+    fontFamily: fonts.INTER_400,
+    fontSize: Size.calcHeight(12),
+    marginHorizontal: Size.calcHeight(12),
+  },
+  appleButton: {
+    width: '100%',
+    height: Size.calcHeight(52),
   },
 });

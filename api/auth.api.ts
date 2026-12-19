@@ -1,5 +1,6 @@
 import {
   ICreatePIN,
+  IAppleLoginData,
   IGeneric,
   ILoginData,
   ILoginDataResponse,
@@ -31,6 +32,9 @@ export const handleSignUpAPI = async (data: ISignUpData) =>
 
 export const handleLoginAPI = async (data: ILoginData) =>
   await baseApi.post<ILoginDataResponse>(`/customers/general-signin`, data);
+
+export const handleAppleLoginAPI = async (data: IAppleLoginData) =>
+  await baseApi.post<ILoginDataResponse>(`/customers/apple-signin`, data);
 
 export const verifyAccount = async (data: IVerifyAcc) =>
   await baseApi.post<ILoginDataResponse>(

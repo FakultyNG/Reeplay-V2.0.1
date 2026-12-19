@@ -34,6 +34,12 @@ export interface ILoginData {
   password: string;
 }
 
+export interface IAppleLoginData {
+  identityToken: string;
+  firstName?: string;
+  lastName?: string;
+}
+
 export interface ILoginDataResponse extends IGeneric {
   data: LoginData;
 }

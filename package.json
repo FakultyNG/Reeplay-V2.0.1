@@ -26,6 +26,7 @@
   },
   "dependencies": {
     "@adrianso/react-native-device-brightness": "^1.2.7",
+    "@invertase/react-native-apple-authentication": "^2.4.0",
     "@notifee/react-native": "^9.1.8",
     "@react-native-community/blur": "^4.4.1",
     "@react-native-community/datetimepicker": "8.2.0",

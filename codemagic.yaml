@@ -93,6 +93,8 @@ workflows:
     name: Reeplay iOS (TestFlight)
     max_build_duration: 120
     instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Reeplay
     environment:
       ios_signing:
         distribution_type: app_store
@@ -133,12 +135,6 @@ workflows:
             echo "Xcode with the iOS 27 SDK or later is required for App Store uploads."
             exit 1
           fi
-      - name: Verify App Store Connect credentials
-        script: |
-          : "${APP_STORE_APPLE_ID:?Add APP_STORE_APPLE_ID to Codemagic project environment variables}"
-          : "${APP_STORE_CONNECT_KEY_IDENTIFIER:?Add APP_STORE_CONNECT_KEY_IDENTIFIER to Codemagic project environment variables}"
-          : "${APP_STORE_CONNECT_ISSUER_ID:?Add APP_STORE_CONNECT_ISSUER_ID to Codemagic project environment variables}"
-          : "${APP_STORE_CONNECT_PRIVATE_KEY:?Add APP_STORE_CONNECT_PRIVATE_KEY to Codemagic project environment variables}"
       - name: Install JavaScript dependencies
         script: |
           corepack yarn@1.22.22 --version
@@ -179,20 +175,8 @@ workflows:
             --project "$CM_BUILD_DIR/ios/$XCODE_PROJECT"
       - name: Set next TestFlight build number
         script: |
-          LATEST_BUILD_NUMBER=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || true)
-          if ! [[ "$LATEST_BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
-            LATEST_BUILD_NUMBER=4
-          fi
-          NEXT_BUILD_NUMBER=$((LATEST_BUILD_NUMBER + 1))
-          # Invalid uploads may not be returned by App Store Connect but their
-          # build number can still be unavailable. Include Codemagic's sequence
-          # so every retry receives a higher number than the original build 4.
-          if [[ "${BUILD_NUMBER:-}" =~ ^[0-9]+$ ]]; then
-            CI_BUILD_NUMBER=$((BUILD_NUMBER + 4))
-            if (( CI_BUILD_NUMBER > NEXT_BUILD_NUMBER )); then
-              NEXT_BUILD_NUMBER=$CI_BUILD_NUMBER
-            fi
-          fi
+          NEXT_BUILD_NUMBER="${BUILD_NUMBER:-4}"
+          echo "Using Codemagic build number $NEXT_BUILD_NUMBER"
           cd ios
           agvtool new-version -all "$NEXT_BUILD_NUMBER"
       - name: Build signed IPA
@@ -214,6 +198,4 @@ workflows:
       - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
     publishing:
       app_store_connect:
-        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
-        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
-        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
+        auth: integration

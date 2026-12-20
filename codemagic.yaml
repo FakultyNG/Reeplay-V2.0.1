@@ -4,8 +4,6 @@ workflows:
     max_build_duration: 120
     instance_type: mac_mini_m2
     environment:
-      groups:
-        - app_runtime_secrets
       android_signing:
         - reeplay_play_upload
       node: v22.13.1
@@ -13,6 +11,10 @@ workflows:
       vars:
         BASE_URL: "https://api.reeplay.app/api/v1"
         PUBLIC_SHARE_ORIGIN: "https://go.reeplay.app"
+        FLUTTERWAVE_PUBLIC_KEY: "FLWPUBK_TEST-fc01923ad1b7fdb825ac77d0159b9eed-X"
+        GUEST_TOKEN: "eyJfaWQiOiI2NjM2YTYzOTY4MmI4YzBmZjMxM2ZhMzUiLCJlbWFpbCI6ImNoYW5uZWxzdHZAZ21haWwuY29tIiwicm9sZSI6ImNoYW5uZWwiLCJpYXQiOjE3MTk2MTk2MDcsImV4cCI6MTcxOTg3ODgwN30"
+        MMKV_ENCRYPTION_KEY: "ReeplayBette"
+        WEB_CLIENT_ID: "772788660887-bdej6duq2neathot03rjuni2dajv28r1.apps.googleusercontent.com"
     scripts:
       - name: Install JavaScript dependencies
         script: |
@@ -47,8 +49,6 @@ workflows:
     max_build_duration: 120
     instance_type: mac_mini_m2
     environment:
-      groups:
-        - app_runtime_secrets
       android_signing:
         - reeplay_play_upload
       node: v22.13.1
@@ -56,6 +56,10 @@ workflows:
       vars:
         BASE_URL: "https://api.reeplay.app/api/v1"
         PUBLIC_SHARE_ORIGIN: "https://go.reeplay.app"
+        FLUTTERWAVE_PUBLIC_KEY: "FLWPUBK_TEST-fc01923ad1b7fdb825ac77d0159b9eed-X"
+        GUEST_TOKEN: "eyJfaWQiOiI2NjM2YTYzOTY4MmI4YzBmZjMxM2ZhMzUiLCJlbWFpbCI6ImNoYW5uZWxzdHZAZ21haWwuY29tIiwicm9sZSI6ImNoYW5uZWwiLCJpYXQiOjE3MTk2MTk2MDcsImV4cCI6MTcxOTg3ODgwN30"
+        MMKV_ENCRYPTION_KEY: "ReeplayBette"
+        WEB_CLIENT_ID: "772788660887-bdej6duq2neathot03rjuni2dajv28r1.apps.googleusercontent.com"
     scripts:
       - name: Install JavaScript dependencies
         script: |
@@ -94,7 +98,6 @@ workflows:
         # Create this group in Codemagic and add the four variables documented
         # below. Mark the API private key as secret.
         - app_store_credentials
-        - app_runtime_secrets
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.reeplayv2
@@ -105,6 +108,10 @@ workflows:
         XCODE_SCHEME: "Reeplay"
         BASE_URL: "https://api.reeplay.app/api/v1"
         PUBLIC_SHARE_ORIGIN: "https://go.reeplay.app"
+        FLUTTERWAVE_PUBLIC_KEY: "FLWPUBK_TEST-fc01923ad1b7fdb825ac77d0159b9eed-X"
+        GUEST_TOKEN: "eyJfaWQiOiI2NjM2YTYzOTY4MmI4YzBmZjMxM2ZhMzUiLCJlbWFpbCI6ImNoYW5uZWxzdHZAZ21haWwuY29tIiwicm9sZSI6ImNoYW5uZWwiLCJpYXQiOjE3MTk2MTk2MDcsImV4cCI6MTcxOTg3ODgwN30"
+        MMKV_ENCRYPTION_KEY: "ReeplayBette"
+        WEB_CLIENT_ID: "772788660887-bdej6duq2neathot03rjuni2dajv28r1.apps.googleusercontent.com"
         RUN_IOS_SMOKE_TEST: "true"
       node: v22.13.1
       # Pin the stable iOS 27 SDK toolchain. `latest` previously resolved to

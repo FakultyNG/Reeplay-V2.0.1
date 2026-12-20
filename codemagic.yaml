@@ -94,10 +94,6 @@ workflows:
     max_build_duration: 120
     instance_type: mac_mini_m2
     environment:
-      groups:
-        # Create this group in Codemagic and add the four variables documented
-        # below. Mark the API private key as secret.
-        - app_store_credentials
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.reeplayv2
@@ -139,10 +135,10 @@ workflows:
           fi
       - name: Verify App Store Connect credentials
         script: |
-          : "${APP_STORE_APPLE_ID:?Add APP_STORE_APPLE_ID to the app_store_credentials group}"
-          : "${APP_STORE_CONNECT_KEY_IDENTIFIER:?Add APP_STORE_CONNECT_KEY_IDENTIFIER to the app_store_credentials group}"
-          : "${APP_STORE_CONNECT_ISSUER_ID:?Add APP_STORE_CONNECT_ISSUER_ID to the app_store_credentials group}"
-          : "${APP_STORE_CONNECT_PRIVATE_KEY:?Add APP_STORE_CONNECT_PRIVATE_KEY to the app_store_credentials group}"
+          : "${APP_STORE_APPLE_ID:?Add APP_STORE_APPLE_ID to Codemagic project environment variables}"
+          : "${APP_STORE_CONNECT_KEY_IDENTIFIER:?Add APP_STORE_CONNECT_KEY_IDENTIFIER to Codemagic project environment variables}"
+          : "${APP_STORE_CONNECT_ISSUER_ID:?Add APP_STORE_CONNECT_ISSUER_ID to Codemagic project environment variables}"
+          : "${APP_STORE_CONNECT_PRIVATE_KEY:?Add APP_STORE_CONNECT_PRIVATE_KEY to Codemagic project environment variables}"
       - name: Install JavaScript dependencies
         script: |
           corepack yarn@1.22.22 --version

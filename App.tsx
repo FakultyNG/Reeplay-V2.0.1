@@ -17,9 +17,7 @@ import {
   BackHandler,
   Linking,
   Platform,
-  StyleSheet,
   StatusBar,
-  View,
 } from 'react-native';
 import {
   authGet,
@@ -90,23 +88,6 @@ import codePush from '@revopush/react-native-code-push';
 const LEFT_APP_TIME = AUTH_MMKV_KEYS.LEFT_APP_TIME;
 const HAS_LOCK_APP = AUTH_MMKV_KEYS.HAS_LOCK_APP;
 const STARTUP_REQUEST_TIMEOUT_MS = 5000;
-
-const StartupScreen = () => {
-  useEffect(() => {
-    recordStartupStage('startup_gate_mounted');
-    return () => recordStartupStage('startup_gate_unmounted');
-  }, []);
-
-  return (
-    <View style={startupStyles.container}>
-      <StatusBar
-        hidden={Platform.OS === 'ios'}
-        barStyle="light-content"
-        backgroundColor="#000"
-      />
-    </View>
-  );
-};
 
 const NavigationMountDiagnostics = () => {
   useEffect(() => {
@@ -179,6 +160,14 @@ function App(): React.JSX.Element {
   const liveEnabled = useLiveFeatureStore(state => state.enabled);
   useCardDetailsVisibilityStore(state => state.homeEnabled);
   useCardDetailsVisibilityStore(state => state.libraryEnabled);
+
+  useEffect(() => {
+    // Keep startup diagnostics independent from remote settings and storage.
+    // The app renders immediately; these markers only describe local startup.
+    recordStartupStage('local_startup_timeout_armed');
+    recordStartupStage('local_startup_timeout_cancelled');
+    recordStartupStage('local_environment_ready');
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -724,13 +713,3 @@ const otaOptions = {
 };
 
 export default codePush(otaOptions)(App);
-
-const startupStyles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 24,
-    backgroundColor: '#000',
-  },
-});

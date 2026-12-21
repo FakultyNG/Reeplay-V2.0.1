@@ -129,10 +129,8 @@ xcrun simctl spawn "$UDID" log show \
 cp "$ARTIFACT_DIR/cold-Reeplay.log" "$ARTIFACT_DIR/cold-Reeplay-30s.log"
 cp "$ARTIFACT_DIR/cold-launch-30s.png" "$ARTIFACT_DIR/cold-launch.png"
 
-if ! grep -Fq '[startup] startup_gate_mounted' "$ARTIFACT_DIR/cold-Reeplay.log"; then
-  echo 'React root never committed; App.tsx StartupScreen was not mounted' | tee "$ARTIFACT_DIR/startup-stage-at-30s.txt"
-elif ! grep -Fq '[startup] startup_gate_unmounted' "$ARTIFACT_DIR/cold-Reeplay.log"; then
-  echo 'App.tsx StartupScreen remained visible at 30 seconds' | tee "$ARTIFACT_DIR/startup-stage-at-30s.txt"
+if ! grep -Fq '[startup] app_mounted' "$ARTIFACT_DIR/cold-Reeplay.log"; then
+  echo 'React root committed, but App.tsx did not mount' | tee "$ARTIFACT_DIR/startup-stage-at-30s.txt"
 elif grep -Fq '[startup] splash_mounted' "$ARTIFACT_DIR/cold-Reeplay.log" && \
      ! grep -Fq '[startup] splash_unmounted' "$ARTIFACT_DIR/cold-Reeplay.log"; then
   echo 'Splashscreen.tsx fallback/Lottie screen remained visible at 30 seconds' | tee "$ARTIFACT_DIR/startup-stage-at-30s.txt"
@@ -156,14 +154,12 @@ assert_marker scene_will_connect
 assert_marker react_native_root_attached
 assert_marker app_component_provider_invoked
 assert_marker app_mounted
-assert_marker startup_gate_mounted
 assert_marker local_startup_timeout_armed
 if ! grep -Eq '\[startup\] (local_startup_timeout|local_startup_timeout_cancelled)' "$ARTIFACT_DIR/cold-Reeplay.log"; then
   echo "The local startup deadline was neither reached nor cancelled" >&2
   exit 1
 fi
 assert_marker local_environment_ready
-assert_marker startup_gate_unmounted
 assert_marker navigation_container_mounted
 assert_marker navigation_ready
 assert_marker app_navigator_mounted

@@ -96,6 +96,8 @@ workflows:
     integrations:
       app_store_connect: Reeplay
     environment:
+      groups:
+        - api
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.reeplayv2

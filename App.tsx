@@ -160,8 +160,6 @@ function App(): React.JSX.Element {
   const appState = useRef(AppState.currentState);
   const [stage, setStage] = useState<string>('network');
   const [network, setNetwork] = useState<boolean | null>(null);
-  const [isBackendEnvironmentReady, setIsBackendEnvironmentReady] =
-    useState(false);
   const navigationRef = useRef<any>(null);
   const [navigationReady, setNavigationReady] = useState(false);
   const [currentRouteName, setCurrentRouteName] = useState<string | undefined>();
@@ -183,18 +181,6 @@ function App(): React.JSX.Element {
   useCardDetailsVisibilityStore(state => state.libraryEnabled);
 
   useEffect(() => {
-    // Rendering must never wait for synchronous JSI storage. On some iOS
-    // release/simulator starts, the first encrypted MMKV read can block the JS
-    // thread, which also prevents a timer-based fallback from firing.
-    recordStartupStage('local_startup_timeout_armed');
-    recordStartupStage('local_startup_timeout_cancelled');
-    recordStartupStage('local_environment_ready');
-    setIsBackendEnvironmentReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (!isBackendEnvironmentReady) return;
-
     let cancelled = false;
     const refreshRemoteSettings = async () => {
       try {
@@ -246,7 +232,7 @@ function App(): React.JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [isBackendEnvironmentReady, setGuestAccessEnabled]);
+  }, [setGuestAccessEnabled]);
 
   useEffect(() => {
     const tokenSubscription = messaging().onTokenRefresh(token => {
@@ -664,10 +650,6 @@ function App(): React.JSX.Element {
     !!isSessionExpired &&
     !!currentRouteName &&
     !PUBLIC_ROUTES.has(currentRouteName);
-
-  if (!isBackendEnvironmentReady) {
-    return <StartupScreen />;
-  }
 
   return (
     <ErrorBoundaryWrapper>

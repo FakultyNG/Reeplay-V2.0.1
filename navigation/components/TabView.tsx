@@ -4,6 +4,7 @@ import {
   FLibraryIcon,
   FLiveIcon,
   FUpcomingIcon,
+  BigPlayIcon,
   HomeIcon,
   Library,
   LiveIcon,
@@ -154,6 +155,7 @@ const MyTabBar = ({state, descriptors, navigation}: BottomTabBarProps) => {
                       {isFocused ? <FLiveIcon /> : <LiveIcon />}
                     </View>
                   )}
+                  {labelText === 'Short Drama' && <BigPlayIcon />}
                   {labelText === 'Upcoming' &&
                     (isFocused ? <FUpcomingIcon /> : <UpcomingIcon />)}
                   {labelText === 'Library' &&

@@ -29,6 +29,7 @@ export default Object.freeze({
   TAB_MAIN: 'TabNavigation',
   HOME_SCREEN: 'Home',
   LIVE_SCREEN: 'Live',
+  VERTICAL_SCREEN: 'ShortDrama',
   UPCOMING_SCREEN: 'Upcoming',
   LIBRARY_SCREEN: 'Library',
 

@@ -65,12 +65,24 @@ const DEFAULT_FILTERS: AppliedFilters = {
   sort: 'recommended',
 };
 
-const LibraryScreen = () => {
+export interface LibraryScreenProps {
+  initialContentType?: ContentType;
+  title?: string;
+  eyebrow?: string;
+  fixedContentType?: boolean;
+}
+
+const LibraryScreen = ({
+  initialContentType = 'all',
+  title = 'Library',
+  eyebrow = 'EXPLORE',
+  fixedContentType = false,
+}: LibraryScreenProps = {}) => {
   const {width} = useWindowDimensions();
   const {reportScrollOffset} = useTabBarCompactOnScroll();
   const genres = useAppSelector(selectGenres);
   const categories = useAppSelector(selectCategories);
-  const [contentType, setContentType] = useState<ContentType>('all');
+  const [contentType, setContentType] = useState<ContentType>(initialContentType);
   const [filters, setFilters] = useState<AppliedFilters>(DEFAULT_FILTERS);
   const [draftFilters, setDraftFilters] = useState(DEFAULT_FILTERS);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -162,8 +174,8 @@ const LibraryScreen = () => {
     <AppScreen containerStyle={styles.screen} edges={['top', 'left', 'right']}>
       <View style={styles.heading}>
         <View>
-          <AppText style={styles.eyebrow}>EXPLORE</AppText>
-          <AppText style={styles.headingTitle}>Library</AppText>
+          <AppText style={styles.eyebrow}>{eyebrow}</AppText>
+          <AppText style={styles.headingTitle}>{title}</AppText>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -175,15 +187,17 @@ const LibraryScreen = () => {
       </View>
 
       <View style={styles.discoveryRow}>
-        <ScrollView
-          horizontal
-          style={styles.typeTabsScroll}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.typeTabs}>
-          {TYPE_OPTIONS.map(option => (
-            <FilterChip key={option.value} label={option.label} selected={contentType === option.value} onPress={() => setContentType(option.value)} />
-          ))}
-        </ScrollView>
+        {!fixedContentType && (
+          <ScrollView
+            horizontal
+            style={styles.typeTabsScroll}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.typeTabs}>
+            {TYPE_OPTIONS.map(option => (
+              <FilterChip key={option.value} label={option.label} selected={contentType === option.value} onPress={() => setContentType(option.value)} />
+            ))}
+          </ScrollView>
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Open filters${activeFilterCount ? `, ${activeFilterCount} active` : ''}`}
@@ -191,7 +205,7 @@ const LibraryScreen = () => {
             setDraftFilters(filters);
             setFilterOpen(true);
           }}
-          style={({pressed}) => [styles.filterButton, pressed && styles.pressed]}>
+          style={({pressed}) => [styles.filterButton, fixedContentType && styles.fixedFilterButton, pressed && styles.pressed]}>
           <AppText style={styles.filterButtonText}>Filter</AppText>
           {activeFilterCount ? (
             <View style={styles.filterCount}>
@@ -458,6 +472,7 @@ const styles = StyleSheet.create({
   discoveryRow: {flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 10, paddingBottom: 10},
   typeTabsScroll: {flex: 1},
   filterButton: {height: 42, paddingHorizontal: 13, borderRadius: 21, backgroundColor: '#17191E', borderWidth: 1, borderColor: '#2B2E36', flexDirection: 'row', alignItems: 'center', gap: 7},
+  fixedFilterButton: {marginLeft: 'auto'},
   filterButtonText: {color: '#FFFFFF', fontSize: 13, fontWeight: '600'},
   filterCount: {minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, backgroundColor: '#FF3438', alignItems: 'center', justifyContent: 'center'},
   filterCountText: {color: '#FFFFFF', fontSize: 10, fontWeight: '700'},

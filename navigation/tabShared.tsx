@@ -10,6 +10,7 @@ import routes from './routes';
 export type BottomNavigator = {
   [routes.HOME_SCREEN]: undefined;
   [routes.LIVE_SCREEN]: undefined;
+  [routes.VERTICAL_SCREEN]: undefined;
   [routes.UPCOMING_SCREEN]: undefined;
   [routes.LIBRARY_SCREEN]: undefined;
 };
@@ -26,6 +27,15 @@ export const LiveTabScreen = () => (
   <OrientationWrapper>
     {injectedProps => <LiveScreen {...injectedProps} />}
   </OrientationWrapper>
+);
+
+export const VerticalTabScreen = () => (
+  <LibraryScreen
+    initialContentType="series"
+    title="Short Drama"
+    eyebrow="VERTICAL SERIES"
+    fixedContentType
+  />
 );
 
 export const UpcomingTabScreen = () => (

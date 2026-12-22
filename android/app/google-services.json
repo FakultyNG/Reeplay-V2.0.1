@@ -12,7 +12,20 @@
           "package_name": "com.reeplayv2"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "772788660887-i4l50jqjbnh7k73sj0k7gfmft0dvcvej.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.reeplayv2",
+            "certificate_hash": "a3a7db3e39953086537c6f365262ea1d69b65a5b"
+          }
+        },
+        {
+          "client_id": "772788660887-c36u9emjmj92u22t7q53e695a7gip3o9.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyBB9MsNwqB-fUeVW5T9MWMALqJdfj2nx1A"
@@ -20,7 +33,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "772788660887-bdej6duq2neathot03rjuni2dajv28r1.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "772788660887-734rm6hukughmusvbk87noet88nj7pef.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.reeplayv2"
+              }
+            }
+          ]
         }
       }
     }

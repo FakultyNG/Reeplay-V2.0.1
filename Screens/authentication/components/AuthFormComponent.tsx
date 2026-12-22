@@ -16,7 +16,13 @@ import { EyeIcon, EyeIcon_C } from '@/assets/icons';
 import useToggle from '@/Hooks/useToggle';
 import { useNavigation } from '@react-navigation/native';
 import routes from '@/navigation/routes';
-import { handleAppleLoginAPI, handleLoginAPI, handleSignUpAPI, resendToken } from '@/api/auth.api';
+import {
+  handleAppleLoginAPI,
+  handleGoogleLoginAPI,
+  handleLoginAPI,
+  handleSignUpAPI,
+  resendToken,
+} from '@/api/auth.api';
 import { WEB_CLIENT_ID } from '@env';
 import { getProfileDetails, armAuthGrace, replaceInterests } from '@/api/profile.api';
 import { useAppDispatch } from '@/Hooks/reduxHook';
@@ -30,6 +36,7 @@ import { setBannerContent, setCategories, setGenres } from '@/store/slices/banne
 import GoogleIcon from '@/assets/icons/LOGO.svg'
 import {
   GoogleSignin,
+  statusCodes,
 } from '@react-native-google-signin/google-signin';
 import { AuthParamsNavigator } from '@/navigation/AuthNavigation';
 import { RootNav } from '@/navigation/AppNavigator';
@@ -220,6 +227,40 @@ const AuthFormComponent = ({
     } catch (error: any) {
       if (error?.code !== appleAuth.Error.CANCELED) {
         setError('Couldn’t sign you in with Apple. Please try again.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleGoogleLogin() {
+    try {
+      setLoading(true);
+      setError('');
+
+      if (Platform.OS === 'android') {
+        await GoogleSignin.hasPlayServices({showPlayServicesUpdateDialog: true});
+      }
+
+      await GoogleSignin.signIn();
+      const {idToken} = await GoogleSignin.getTokens();
+
+      if (!idToken) {
+        throw new Error('Google did not return an ID token');
+      }
+
+      const res = await handleGoogleLoginAPI({idToken});
+      if (res.ok && res.data) {
+        await completeLogin(res);
+      } else {
+        setError(
+          res.data?.message?.replace(/^[^:]*:\s*/, '') ||
+            'Couldn’t continue with Google. Please try again.',
+        );
+      }
+    } catch (error: any) {
+      if (error?.code !== statusCodes.SIGN_IN_CANCELLED) {
+        setError('Google sign-in failed. Please try again.');
       }
     } finally {
       setLoading(false);
@@ -435,6 +476,15 @@ const AuthFormComponent = ({
             </AppView>
           )}
 
+          <TouchableOpacity
+            activeOpacity={0.7}
+            disabled={loading}
+            onPress={handleGoogleLogin}
+            style={styles.googleButton}>
+            <GoogleIcon />
+            <AppText style={styles.googleButtonText}>Continue with Google</AppText>
+          </TouchableOpacity>
+
           {/* {!isSession && <AppButton
             title="Skip"
             bgColor={colors.GREY_700}
@@ -457,28 +507,35 @@ const AuthFormComponent = ({
               {error}
             </AppText>
           )}
-          <AppView className="w-full flex-row gap-x-1.5 items-center">
-          <View className='flex-1'>
-            <AppButton
-              isLoading={loading}
-              isDisable={loading}
-              title="Create account"
-              bgColor={colors.RED}
-              onPress={handleSignUp}
-              style={{
-                borderRadius: 0,
-                borderTopLeftRadius: 4,
-                borderBottomLeftRadius: 4,
-                width: '100%',
-                paddingVertical: Size.calcHeight(15.8),
-              }}
-              labelStyle={{ fontSize: 16 }}
-            />
-          </View>
-          <TouchableOpacity activeOpacity={.7} className='opacity-40 w-[65px] h-[54px] items-center justify-center bg-[#fff4f4] rounded-r-[4px]'>
-            <GoogleIcon />
-          </TouchableOpacity>
-          </AppView>
+          <AppButton
+            isLoading={loading}
+            isDisable={loading}
+            title="Create account"
+            bgColor={colors.RED}
+            onPress={handleSignUp}
+            style={{
+              borderRadius: 4,
+              width: '100%',
+              paddingVertical: Size.calcHeight(15.8),
+            }}
+            labelStyle={{ fontSize: 16 }}
+          />
+
+          {Platform.OS === 'ios' && (
+            <AppView className="w-full items-center" style={{marginTop: Size.calcHeight(18)}}>
+              <View style={styles.loginDivider}>
+                <View style={styles.loginDividerLine} />
+                <AppText style={styles.loginDividerText}>or continue with</AppText>
+                <View style={styles.loginDividerLine} />
+              </View>
+              <AppleButton
+                buttonStyle={AppleButton.Style.BLACK}
+                buttonType={AppleButton.Type.SIGN_UP}
+                onPress={handleAppleLogin}
+                style={styles.appleButton}
+              />
+            </AppView>
+          )}
         </AppView>
       )}
 
@@ -621,5 +678,23 @@ const styles = StyleSheet.create({
   appleButton: {
     width: '100%',
     height: Size.calcHeight(52),
+  },
+  googleButton: {
+    width: '100%',
+    minHeight: Size.calcHeight(52),
+    marginTop: Size.calcHeight(14),
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#454954',
+    backgroundColor: '#fff4f4',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Size.calcHeight(10),
+  },
+  googleButtonText: {
+    color: '#171A1F',
+    fontFamily: fonts.MANROPE_500,
+    fontSize: Size.calcHeight(14),
   },
 });

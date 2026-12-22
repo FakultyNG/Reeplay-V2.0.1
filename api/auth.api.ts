@@ -36,6 +36,9 @@ export const handleLoginAPI = async (data: ILoginData) =>
 export const handleAppleLoginAPI = async (data: IAppleLoginData) =>
   await baseApi.post<ILoginDataResponse>(`/customers/apple-signin`, data);
 
+export const handleGoogleLoginAPI = async (data: {idToken: string}) =>
+  await baseApi.post<ILoginDataResponse>(`/customers/google-signin`, data);
+
 export const verifyAccount = async (data: IVerifyAcc) =>
   await baseApi.post<ILoginDataResponse>(
     `/customers/signup/verifyaccount`,

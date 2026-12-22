@@ -14,7 +14,7 @@ workflows:
         FLUTTERWAVE_PUBLIC_KEY: "FLWPUBK_TEST-fc01923ad1b7fdb825ac77d0159b9eed-X"
         GUEST_TOKEN: "eyJfaWQiOiI2NjM2YTYzOTY4MmI4YzBmZjMxM2ZhMzUiLCJlbWFpbCI6ImNoYW5uZWxzdHZAZ21haWwuY29tIiwicm9sZSI6ImNoYW5uZWwiLCJpYXQiOjE3MTk2MTk2MDcsImV4cCI6MTcxOTg3ODgwN30"
         MMKV_ENCRYPTION_KEY: "ReeplayBette"
-        WEB_CLIENT_ID: "772788660887-bdej6duq2neathot03rjuni2dajv28r1.apps.googleusercontent.com"
+        WEB_CLIENT_ID: "772788660887-c36u9emjmj92u22t7q53e695a7gip3o9.apps.googleusercontent.com"
     scripts:
       - name: Install JavaScript dependencies
         script: |
@@ -59,7 +59,7 @@ workflows:
         FLUTTERWAVE_PUBLIC_KEY: "FLWPUBK_TEST-fc01923ad1b7fdb825ac77d0159b9eed-X"
         GUEST_TOKEN: "eyJfaWQiOiI2NjM2YTYzOTY4MmI4YzBmZjMxM2ZhMzUiLCJlbWFpbCI6ImNoYW5uZWxzdHZAZ21haWwuY29tIiwicm9sZSI6ImNoYW5uZWwiLCJpYXQiOjE3MTk2MTk2MDcsImV4cCI6MTcxOTg3ODgwN30"
         MMKV_ENCRYPTION_KEY: "ReeplayBette"
-        WEB_CLIENT_ID: "772788660887-bdej6duq2neathot03rjuni2dajv28r1.apps.googleusercontent.com"
+        WEB_CLIENT_ID: "772788660887-c36u9emjmj92u22t7q53e695a7gip3o9.apps.googleusercontent.com"
     scripts:
       - name: Install JavaScript dependencies
         script: |
@@ -111,7 +111,7 @@ workflows:
         FLUTTERWAVE_PUBLIC_KEY: "FLWPUBK_TEST-fc01923ad1b7fdb825ac77d0159b9eed-X"
         GUEST_TOKEN: "eyJfaWQiOiI2NjM2YTYzOTY4MmI4YzBmZjMxM2ZhMzUiLCJlbWFpbCI6ImNoYW5uZWxzdHZAZ21haWwuY29tIiwicm9sZSI6ImNoYW5uZWwiLCJpYXQiOjE3MTk2MTk2MDcsImV4cCI6MTcxOTg3ODgwN30"
         MMKV_ENCRYPTION_KEY: "ReeplayBette"
-        WEB_CLIENT_ID: "772788660887-bdej6duq2neathot03rjuni2dajv28r1.apps.googleusercontent.com"
+        WEB_CLIENT_ID: "772788660887-c36u9emjmj92u22t7q53e695a7gip3o9.apps.googleusercontent.com"
         RUN_IOS_SMOKE_TEST: "true"
       node: v22.13.1
       # Pin the stable iOS 27 SDK toolchain. `latest` previously resolved to

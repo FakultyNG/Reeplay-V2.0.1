@@ -36,7 +36,8 @@ export const VerticalTabScreen = () => (
     title="Short Drama"
     eyebrow="VERTICAL SERIES"
     fixedContentType
-/>
+  />
+);
 
 export const ShortFilmsTabScreen = () => (
   <LibraryScreen
@@ -46,7 +47,6 @@ export const ShortFilmsTabScreen = () => (
     eyebrow="SHORT FILMS"
     fixedContentType
   />
-);
 );
 
 export const UpcomingTabScreen = () => (

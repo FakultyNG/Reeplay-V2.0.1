@@ -33,6 +33,7 @@ export interface ILiveContent {
     streamKey: string;
     vidClass: string;
     isReeplayOriginal?: boolean;
+    format?: 'standard' | 'vertical';
     clientId: string;
     previewVideo: string | null;
     createdAt: string

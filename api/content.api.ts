@@ -243,6 +243,7 @@ export type LibraryFilters = {
     genreId?: string;
     categoryId?: string;
     sort?: 'recommended'|'newest'|'popular'|'az';
+    format?: 'vertical';
 };
 
 export const getDefaultLibrary = async ({pagination, filters = {}}:{pagination:IPagination; filters?:LibraryFilters}) => {
@@ -259,6 +260,7 @@ export const getDefaultLibrary = async ({pagination, filters = {}}:{pagination:I
         filters.genreId ? `genreId=${encodeURIComponent(filters.genreId)}` : '',
         filters.categoryId ? `categoryId=${encodeURIComponent(filters.categoryId)}` : '',
         filters.sort ? `sort=${encodeURIComponent(filters.sort)}` : '',
+        filters.format ? `format=${encodeURIComponent(filters.format)}` : '',
     ].filter(Boolean).join('&');
     const query = [preferenceQuery, filterQuery].filter(Boolean).join('&');
     const path = `/customers/shared/vods/default-library?page=${pagination.page}&limit=${pagination.limit}${query ? `&${query}` : ''}`;

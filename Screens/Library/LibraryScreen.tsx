@@ -108,6 +108,7 @@ const LibraryScreen = ({
     genreId: filters.genreId || undefined,
     categoryId: filters.categoryId || undefined,
     sort: filters.sort,
+    format: fixedContentType ? 'vertical' : undefined,
   }), [contentType, filters]);
 
   const fetchPage = useCallback(async (targetPage: number, replace: boolean) => {

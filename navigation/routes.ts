@@ -30,6 +30,7 @@ export default Object.freeze({
   HOME_SCREEN: 'Home',
   LIVE_SCREEN: 'Live',
   VERTICAL_SCREEN: 'ShortDrama',
+  SHORT_FILMS_SCREEN: 'ShortFilms',
   UPCOMING_SCREEN: 'Upcoming',
   LIBRARY_SCREEN: 'Library',
 

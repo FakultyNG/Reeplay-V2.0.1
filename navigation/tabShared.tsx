@@ -11,6 +11,7 @@ export type BottomNavigator = {
   [routes.HOME_SCREEN]: undefined;
   [routes.LIVE_SCREEN]: undefined;
   [routes.VERTICAL_SCREEN]: undefined;
+  [routes.SHORT_FILMS_SCREEN]: undefined;
   [routes.UPCOMING_SCREEN]: undefined;
   [routes.LIBRARY_SCREEN]: undefined;
 };
@@ -35,7 +36,17 @@ export const VerticalTabScreen = () => (
     title="Short Drama"
     eyebrow="VERTICAL SERIES"
     fixedContentType
+/>
+
+export const ShortFilmsTabScreen = () => (
+  <LibraryScreen
+    initialContentType="movie"
+    initialFormat="short-film"
+    title="Short Films"
+    eyebrow="SHORT FILMS"
+    fixedContentType
   />
+);
 );
 
 export const UpcomingTabScreen = () => (

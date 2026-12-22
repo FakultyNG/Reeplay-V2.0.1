@@ -156,6 +156,7 @@ const MyTabBar = ({state, descriptors, navigation}: BottomTabBarProps) => {
                     </View>
                   )}
                   {labelText === 'Short Drama' && <BigPlayIcon />}
+                  {labelText === 'Short Films' && <BigPlayIcon />}
                   {labelText === 'Upcoming' &&
                     (isFocused ? <FUpcomingIcon /> : <UpcomingIcon />)}
                   {labelText === 'Library' &&

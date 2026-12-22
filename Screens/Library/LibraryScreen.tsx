@@ -70,6 +70,7 @@ export interface LibraryScreenProps {
   title?: string;
   eyebrow?: string;
   fixedContentType?: boolean;
+  initialFormat?: LibraryFilters['format'];
 }
 
 const LibraryScreen = ({
@@ -77,6 +78,7 @@ const LibraryScreen = ({
   title = 'Library',
   eyebrow = 'EXPLORE',
   fixedContentType = false,
+  initialFormat,
 }: LibraryScreenProps = {}) => {
   const {width} = useWindowDimensions();
   const {reportScrollOffset} = useTabBarCompactOnScroll();
@@ -108,7 +110,7 @@ const LibraryScreen = ({
     genreId: filters.genreId || undefined,
     categoryId: filters.categoryId || undefined,
     sort: filters.sort,
-    format: fixedContentType ? 'vertical' : undefined,
+    format: initialFormat,
   }), [contentType, filters]);
 
   const fetchPage = useCallback(async (targetPage: number, replace: boolean) => {

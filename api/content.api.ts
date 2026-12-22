@@ -243,7 +243,7 @@ export type LibraryFilters = {
     genreId?: string;
     categoryId?: string;
     sort?: 'recommended'|'newest'|'popular'|'az';
-    format?: 'vertical';
+    format?: 'vertical'|'short-film';
 };
 
 export const getDefaultLibrary = async ({pagination, filters = {}}:{pagination:IPagination; filters?:LibraryFilters}) => {

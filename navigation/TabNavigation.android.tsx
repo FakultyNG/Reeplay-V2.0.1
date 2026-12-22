@@ -10,6 +10,7 @@ import {
   LibraryTabScreen,
   LiveTabScreen,
   VerticalTabScreen,
+  ShortFilmsTabScreen,
   UpcomingTabScreen,
 } from './tabShared';
 import {useLiveFeatureStore} from '@/store/liveFeature.store';
@@ -61,6 +62,11 @@ const TabNavigation = () => {
         name={routes.VERTICAL_SCREEN}
         component={VerticalTabScreen}
         options={{tabBarLabel: 'Short Drama'}}
+      />
+      <Tab.Screen
+        name={routes.SHORT_FILMS_SCREEN}
+        component={ShortFilmsTabScreen}
+        options={{tabBarLabel: 'Short Films'}}
       />
       <Tab.Screen name={routes.UPCOMING_SCREEN} component={UpcomingTabScreen} />
       <Tab.Screen name={routes.LIBRARY_SCREEN} component={LibraryTabScreen} />

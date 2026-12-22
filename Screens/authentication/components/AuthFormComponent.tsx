@@ -97,7 +97,7 @@ const AuthFormComponent = ({
     useGuestAccessStore.getState().setGuest(false);
   }
 
-  async function completeLogin(res: any) {
+  async function completeLogin(res: any, forceCreatePin = false) {
     const raw = res.data as unknown as Record<string, unknown>;
     const loginData = (raw.data ?? raw) as {
       accessToken?: string;
@@ -155,8 +155,14 @@ const AuthFormComponent = ({
     armAuthGrace(60_000);
     setIsSessionExpired(false);
 
-    if (!isSession) reset({index: 0, routes: [{name: routes.TAB_MAIN}]});
     resetState();
+
+    if (forceCreatePin) {
+      nav.replace(routes.SET_PIN);
+      return;
+    }
+
+    if (!isSession) reset({index: 0, routes: [{name: routes.TAB_MAIN}]});
   }
 
   async function handleLogin() {
@@ -209,7 +215,7 @@ const AuthFormComponent = ({
         firstName: credential.fullName?.givenName ?? undefined,
         lastName: credential.fullName?.familyName ?? undefined,
       });
-      if (res.ok && res.data) await completeLogin(res);
+      if (res.ok && res.data) await completeLogin(res, true);
       else setError(res.data?.message?.split(':').pop()?.trim() || 'Couldn’t sign you in with Apple.');
     } catch (error: any) {
       if (error?.code !== appleAuth.Error.CANCELED) {

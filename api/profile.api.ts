@@ -38,6 +38,16 @@ export const replaceInterests = async (data: InterestPreferences) =>
     profileApi.put('/customers/settings/interests', data),
   );
 
+/** Text-only profile updates use JSON so native clients do not lose the
+ * multipart boundary when no image is being uploaded. */
+export const updateProfileName = async (name: string, _id: string) =>
+  await apiCall<IGeneric>(profileApi =>
+    profileApi.put<IGeneric>(
+      `/customers/shared/user-profile/update/${_id}`,
+      {firstName: name, lastName: ''},
+    ),
+  );
+
 export const setNotifications = async (data: Notification) =>
   await apiCall<IGeneric>(profileApi =>
     profileApi.put('/customers/settings/notification-vidquality', data),

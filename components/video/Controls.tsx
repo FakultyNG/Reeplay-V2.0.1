@@ -66,6 +66,8 @@ interface ControlsProps
   onBrightnessGestureEnd?: () => void
   minimalUi?: boolean
   showQualityControl?: boolean
+  showBrightnessControl?: boolean
+  showMuteControl?: boolean
   playbackRole?: 'main' | 'trailer' | 'upcoming'
 }
 
@@ -105,6 +107,8 @@ export const Controls = ({
   onBrightnessGestureEnd,
   minimalUi = false,
   showQualityControl = true,
+  showBrightnessControl = true,
+  showMuteControl = true,
   playbackRole,
   ...seekbarProps
 }: ControlsProps) => {
@@ -230,6 +234,8 @@ const [pendingSeekProgress, setPendingSeekProgress] =
           onSelectSubtitle={onSelectSubtitle}
           onPickerOpenChange={onSubtitlePickerOpenChange}
           showQualityControl={showQualityControl}
+          showBrightnessControl={showBrightnessControl}
+          showMuteControl={showMuteControl}
           onBrightnessGestureStart={onBrightnessGestureStart}
           onBrightnessGestureEnd={onBrightnessGestureEnd}
         />

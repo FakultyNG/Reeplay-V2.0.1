@@ -90,6 +90,7 @@ const FullScreenModal = () => {
     upcoming,
     coverImg,
     isTime,
+    vertical = false,
   } = route.params;
   const useApprovedPlayer =
     !upcoming && (type !== fullVideoType.live || Boolean(isTime));
@@ -324,10 +325,17 @@ const FullScreenModal = () => {
   }
 
   useEffect(() => {
-    if (isFocused) Orientation.lockToLandscapeLeft();
-    checkOrientation();
+    if (isFocused) {
+      if (vertical) {
+        Orientation.lockToPortrait();
+        navigation.setOptions({orientation: 'portrait'});
+      } else {
+        Orientation.lockToLandscapeLeft();
+        checkOrientation();
+      }
+    }
 
-  }, [isFocused]);
+  }, [isFocused, vertical, navigation]);
 
   useEffect(() => {
     if (useApprovedPlayer) return;
@@ -442,6 +450,10 @@ const FullScreenModal = () => {
           showDuration
           isFullscreen
           minimalUi
+          showBrightnessControl={!vertical}
+          showMuteControl={!vertical}
+          showQualityControl={!vertical}
+          forceAutomaticQuality={vertical}
           enableMainContentAds={
             type === fullVideoType.live && Boolean(isTime) && !upcoming
           }

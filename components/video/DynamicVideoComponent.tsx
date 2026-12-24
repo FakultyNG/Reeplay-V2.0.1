@@ -134,6 +134,9 @@ export interface VideoPlayerProps extends ReactVideoProps {
   /** Opt-in approved controls. Keep false for trailers and Upcoming playback. */
   minimalUi?: boolean;
   showQualityControl?: boolean;
+  showBrightnessControl?: boolean;
+  showMuteControl?: boolean;
+  forceAutomaticQuality?: boolean;
   /** Force a playback ceiling for specialized surfaces such as trailers. */
   maxBitRateOverride?: number;
   /** Controls content-specific behavior such as subtitle availability. */

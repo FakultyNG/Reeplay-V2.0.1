@@ -28,7 +28,7 @@ import {
   getProfileDetails,
   armAuthGrace,
   replaceInterests,
-  updateProfileDetails,
+  updateProfileName,
 } from '@/api/profile.api';
 import { useAppDispatch } from '@/Hooks/reduxHook';
 import { setCredentials } from '@/store/slices/userSlice';
@@ -231,11 +231,7 @@ const AuthFormComponent = ({
     try {
       setSavingSocialName(true);
       setSocialNameError('');
-      const formData = new FormData();
-      formData.append('firstName', trimmedName);
-      formData.append('lastName', '');
-
-      const response = await updateProfileDetails(formData, socialNamePrompt.userId);
+      const response = await updateProfileName(trimmedName, socialNamePrompt.userId);
       if (!response.ok) {
         setSocialNameError('Could not save your name. Please try again.');
         return;
@@ -591,14 +587,14 @@ const AuthFormComponent = ({
             </AppView>
           )}
 
-          <TouchableOpacity
+          {Platform.OS === 'android' && <TouchableOpacity
             activeOpacity={0.7}
             disabled={loading}
             onPress={handleGoogleLogin}
             style={styles.googleButton}>
             <GoogleIcon />
             <AppText style={styles.googleButtonText}>Continue with Google</AppText>
-          </TouchableOpacity>
+          </TouchableOpacity>}
 
           {/* {!isSession && <AppButton
             title="Skip"
@@ -650,6 +646,16 @@ const AuthFormComponent = ({
                 style={styles.appleButton}
               />
             </AppView>
+          )}
+          {Platform.OS === 'android' && (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              disabled={loading}
+              onPress={handleGoogleLogin}
+              style={styles.googleButton}>
+              <GoogleIcon />
+              <AppText style={styles.googleButtonText}>Continue with Google</AppText>
+            </TouchableOpacity>
           )}
         </AppView>
       )}
@@ -837,12 +843,12 @@ const styles = StyleSheet.create({
   },
   googleButton: {
     width: '100%',
-    minHeight: Size.calcHeight(52),
+    minHeight: Size.calcHeight(44),
     marginTop: Size.calcHeight(14),
     borderRadius: 4,
     borderWidth: 1,
     borderColor: '#454954',
-    backgroundColor: '#fff4f4',
+    backgroundColor: 'transparent',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

@@ -57,6 +57,8 @@ type Props = Partial<
   onSelectSubtitle?: (index: number) => void;
   onPickerOpenChange?: (open: boolean) => void;
   showQualityControl?: boolean;
+  showBrightnessControl?: boolean;
+  showMuteControl?: boolean;
   onBrightnessGestureStart?: () => void;
   onBrightnessGestureEnd?: () => void;
 };
@@ -90,6 +92,8 @@ const MinimalPlayerControls = ({
   onSelectSubtitle,
   onPickerOpenChange,
   showQualityControl = true,
+  showBrightnessControl = true,
+  showMuteControl = true,
   onBrightnessGestureStart,
   onBrightnessGestureEnd,
   ...seekbarProps
@@ -102,19 +106,21 @@ const MinimalPlayerControls = ({
       <View style={styles.topScrim} pointerEvents="none" />
       <View style={styles.bottomScrim} pointerEvents="none" />
 
-      <View style={styles.brightnessControl} pointerEvents="box-none">
-        <View style={styles.brightnessIcon}>
-          <BrightnessIcon />
+      {showBrightnessControl && (
+        <View style={styles.brightnessControl} pointerEvents="box-none">
+          <View style={styles.brightnessIcon}>
+            <BrightnessIcon />
+          </View>
+          <View style={styles.brightnessTrack}>
+            <BrightnessBar
+              brightLevel={brightLevel}
+              setLevel={setBrightLevel}
+              onGestureStart={onBrightnessGestureStart}
+              onGestureEnd={onBrightnessGestureEnd}
+            />
+          </View>
         </View>
-        <View style={styles.brightnessTrack}>
-          <BrightnessBar
-            brightLevel={brightLevel}
-            setLevel={setBrightLevel}
-            onGestureStart={onBrightnessGestureStart}
-            onGestureEnd={onBrightnessGestureEnd}
-          />
-        </View>
-      </View>
+      )}
 
       <View style={styles.topBar}>
         <View style={styles.titleGroup}>
@@ -229,7 +235,7 @@ const MinimalPlayerControls = ({
 
         <View style={styles.bottomControls}>
           <View style={styles.controlGroup}>
-            <Mute isMuted={isMuted} onMutePress={onMutePress} />
+            {showMuteControl && <Mute isMuted={isMuted} onMutePress={onMutePress} />}
             {showQualityControl && (
               <PlayerQuality onOpenChange={onPickerOpenChange} />
             )}

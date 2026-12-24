@@ -49,7 +49,7 @@ const VerticalsScreen = () => {
   }).current;
 
   const showTabBarTemporarily = useCallback(() => {
-    dispatch(setHideTabBar(false));
+    dispatch(setHideTabBar(true));
     if (tabBarTimer.current) clearTimeout(tabBarTimer.current);
     tabBarTimer.current = setTimeout(() => dispatch(setHideTabBar(true)), 3000);
   }, [dispatch]);
@@ -140,17 +140,40 @@ const VerticalsScreen = () => {
         data={items}
         keyExtractor={item => item._id}
         pagingEnabled
+        snapToInterval={height}
+        snapToAlignment="start"
+        disableIntervalMomentum
+        getItemLayout={(_, index) => ({length: height, offset: height * index, index})}
+        initialNumToRender={2}
+        maxToRenderPerBatch={2}
+        windowSize={3}
         showsVerticalScrollIndicator={false}
         decelerationRate="fast"
+        scrollEventThrottle={16}
         viewabilityConfig={viewabilityConfig.current}
         onViewableItemsChanged={onViewableItemsChanged}
+        onMomentumScrollEnd={event => {
+          const nextIndex = Math.max(0, Math.min(
+            items.length - 1,
+            Math.round(event.nativeEvent.contentOffset.y / height),
+          ));
+          if (nextIndex !== activeIndex) {
+            setActiveIndex(nextIndex);
+            setPaused(false);
+            const nextId = itemsRef.current[nextIndex]?._id;
+            if (nextId) positions.current[nextId] = 0;
+            setPlayNonce(value => value + 1);
+          }
+        }}
         renderItem={({item, index}) => (
           <Pressable onPress={() => {setPaused(value => !value); showTabBarTemporarily();}} style={[styles.slide, {height, width}]}> 
-            <AppImage
-              source={{uri: item.portraitPhoto || item.landscapePhoto, priority: FastImage.priority.high}}
-              style={StyleSheet.absoluteFillObject}
-              resizeMode={FastImage.resizeMode.cover}
-            />
+            {(!item.trailer || failedTrailerIds.has(item._id)) && (
+              <AppImage
+                source={{uri: item.portraitPhoto || item.landscapePhoto, priority: FastImage.priority.high}}
+                style={StyleSheet.absoluteFillObject}
+                resizeMode={FastImage.resizeMode.cover}
+              />
+            )}
             {Boolean(item.trailer) && activeIndex === index && !failedTrailerIds.has(item._id) ? (
               <Video
                 source={{uri: item.trailer}}
@@ -182,7 +205,7 @@ const VerticalsScreen = () => {
                 <AppText style={styles.verticalLabel}>VERTICAL SERIES</AppText>
                 {item.verticalFeatured ? <View style={styles.featuredBadge}><AppText style={styles.featuredBadgeText}>FEATURED</AppText></View> : null}
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel={muted ? 'Unmute trailer' : 'Mute trailer'} onPress={event => {event.stopPropagation(); setMuted(value => !value);}} style={styles.iconButton}>{muted ? <VolumeIcon width={20} height={20} /> : <MuteIcon width={18} height={20} />}</Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={muted ? 'Unmute trailer' : 'Mute trailer'} onPress={event => {event.stopPropagation(); setMuted(value => !value);}} style={styles.iconButton}>{muted ? <MuteIcon width={18} height={20} /> : <VolumeIcon width={20} height={20} />}</Pressable>
             </View>
             <View style={styles.copy}>
               <AppText style={styles.title}>{item.title}</AppText>

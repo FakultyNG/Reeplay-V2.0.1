@@ -87,6 +87,7 @@ export type RootStackParamList = {
     viewsCount?: number;
     voteInfo?: IVoteInfo | null;
     _id: string;
+    vertical?: boolean;
   };
 };
 

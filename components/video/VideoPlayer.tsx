@@ -137,6 +137,9 @@ type RenderVideoProps = Pick<
   enableMainContentAds?: boolean;
   minimalUi?: boolean;
   showQualityControl?: boolean;
+  showBrightnessControl?: boolean;
+  showMuteControl?: boolean;
+  forceAutomaticQuality?: boolean;
   maxBitRateOverride?: number;
   playbackRole?: 'main' | 'trailer' | 'upcoming';
   // videoRef: React.RefObject<VideoRef | null>
@@ -196,11 +199,15 @@ export const RenderVideo = forwardRef<VideoInternalRef, RenderVideoProps>(
   const session = useCastSession();
   const remoteClient = useRemoteMediaClient();
   const isCasting = !!session && !!remoteClient;
-  const videoQuality = useAppSelector(selectUser).settings_info?.video_quality;
+  const configuredVideoQuality = useAppSelector(selectUser).settings_info?.video_quality;
+  const videoQuality = props.forceAutomaticQuality
+    ? 'automatic'
+    : configuredVideoQuality;
   const liveNow = isLiveNowPlayback(props.type, props.isTime);
   const playbackMode = liveNow ? 'live' : 'vod';
   const maxBitRate =
-    props.maxBitRateOverride ?? maxBitRateForQuality(videoQuality);
+    props.maxBitRateOverride ??
+    (props.forceAutomaticQuality ? undefined : maxBitRateForQuality(videoQuality));
   const showLoadingOverlay =
     !isAdPlaying && !playbackError && (!isReadyForDisplay || isBuffering);
   const subtitlesEnabled = shouldLoadSubtitles(props.playbackRole, props.type);

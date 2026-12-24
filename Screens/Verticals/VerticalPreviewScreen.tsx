@@ -34,14 +34,22 @@ const VerticalPreviewScreen = () => {
     const next = response.ok && response.data ? response.data.data ?? [] : [];
     setSeasons(next);
     setSeasonIndex(0);
-    setEpisode(next[0]?.episodes?.[0] ?? null);
+    const firstSeasonEpisodes = [...(next[0]?.episodes ?? [])].sort(
+      (a, b) => Number(a.episodeNumber) - Number(b.episodeNumber),
+    );
+    setEpisode(firstSeasonEpisodes[0] ?? null);
     setLoading(false);
   }, [content._id]);
 
   useEffect(() => { void load(); }, [load]);
 
   const season = seasons[seasonIndex];
-  const episodes = useMemo(() => season?.episodes ?? [], [season]);
+  const episodes = useMemo(
+    () => [...(season?.episodes ?? [])].sort(
+      (a, b) => Number(a.episodeNumber) - Number(b.episodeNumber),
+    ),
+    [season],
+  );
   const seasonCanView = content.vidClass === 'free' || Boolean(season?.canView);
   const {connected, busy, displayPrice, prepare, purchase} = useStorePurchase(load);
 
@@ -62,6 +70,7 @@ const VerticalPreviewScreen = () => {
       title: `${content.title} · Episode ${selected.episodeNumber}`,
       coverImg: content.portraitPhoto,
       _id: selected._id,
+      vertical: true,
     });
     setPlaying(false);
   };
@@ -92,11 +101,11 @@ const VerticalPreviewScreen = () => {
       </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
         <View style={styles.sectionHeader}><AppText style={styles.sectionEyebrow}>EPISODES</AppText>{loading ? <ActivityIndicator color={colors.RED} /> : null}</View>
-        {seasons.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.seasonRow}>{seasons.map((item, index) => <Pressable key={item._id} onPress={() => {setSeasonIndex(index); setEpisode(item.episodes?.[0] ?? null);}} style={[styles.seasonChip, seasonIndex === index && styles.seasonChipActive]}><AppText style={[styles.seasonText, seasonIndex === index && styles.seasonTextActive]}>Season {item.serial_number}</AppText></Pressable>)}</ScrollView> : null}
+        {seasons.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.seasonRow}>{seasons.map((item, index) => <Pressable key={item._id} onPress={() => {setSeasonIndex(index); setEpisode([...item.episodes ?? []].sort((a, b) => Number(a.episodeNumber) - Number(b.episodeNumber))[0] ?? null);}} style={[styles.seasonChip, seasonIndex === index && styles.seasonChipActive]}><AppText style={[styles.seasonText, seasonIndex === index && styles.seasonTextActive]}>Season {item.serial_number}</AppText></Pressable>)}</ScrollView> : null}
         {season && content.vidClass !== 'free' ? (
           <View style={styles.purchaseRow}>
             <View>
-              <AppText style={styles.purchaseTitle}>Season {season.serial_number} pass</AppText>
+            <AppText style={styles.purchaseTitle}>Season {season.serial_number}</AppText>
             </View>
             {seasonCanView ? <AppText style={styles.unlocked}>UNLOCKED</AppText> : <Pressable accessibilityRole="button" accessibilityLabel={displayPrice ? `Buy season for ${displayPrice}` : 'Loading season price'} disabled={busy || !displayPrice} onPress={() => void purchase({videoId: content._id, seasonId: season._id})} style={[styles.purchaseButton, (busy || !displayPrice) && styles.purchaseButtonDisabled]}><AppText style={styles.purchasePrice}>{displayPrice || 'Loading…'}</AppText></Pressable>}
           </View>

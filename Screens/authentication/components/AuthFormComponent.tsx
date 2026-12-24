@@ -24,7 +24,12 @@ import {
   resendToken,
 } from '@/api/auth.api';
 import { WEB_CLIENT_ID } from '@env';
-import { getProfileDetails, armAuthGrace, replaceInterests } from '@/api/profile.api';
+import {
+  getProfileDetails,
+  armAuthGrace,
+  replaceInterests,
+  updateProfileDetails,
+} from '@/api/profile.api';
 import { useAppDispatch } from '@/Hooks/reduxHook';
 import { setCredentials } from '@/store/slices/userSlice';
 import { hasUserDetails } from '@/Screens/Splashscreen/Splashscreen';
@@ -51,6 +56,21 @@ import { appleAuth, AppleButton } from '@invertase/react-native-apple-authentica
 
 const regex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 export const HAS_SKIPPED = 'SKIPPED';
+
+const isProviderPlaceholderName = (firstName?: string, lastName?: string) => {
+  const fullName = `${firstName ?? ''} ${lastName ?? ''}`.trim().toLowerCase();
+  return !fullName || /^(apple|google)(\s+user)?$/.test(fullName);
+};
+
+const displayNameFromEmail = (email?: string) => {
+  const localPart = email?.split('@')[0]?.replace(/[._-]+/g, ' ').trim();
+  if (!localPart) return '';
+  return localPart
+    .split(/\s+/)
+    .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ')
+    .slice(0, 80);
+};
 
 GoogleSignin.configure({
   webClientId: WEB_CLIENT_ID,
@@ -92,6 +112,13 @@ const AuthFormComponent = ({
   const [toogle, setToogle] = useToggle(true);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
+  const [socialNamePrompt, setSocialNamePrompt] = useState<{
+    userId: string;
+    forceCreatePin: boolean;
+  } | null>(null);
+  const [socialName, setSocialName] = useState('');
+  const [socialNameError, setSocialNameError] = useState('');
+  const [savingSocialName, setSavingSocialName] = useState(false);
   const { setIsSessionExpired } = useAppPersistStore()
   const [modal, setModal] = useState<'privacy' | 'terms' | null>(null)
 
@@ -104,7 +131,12 @@ const AuthFormComponent = ({
     useGuestAccessStore.getState().setGuest(false);
   }
 
-  async function completeLogin(res: any, forceCreatePin = false) {
+  async function completeLogin(
+    res: any,
+    forceCreatePin = false,
+    suggestedSocialName = '',
+    skipSocialNamePrompt = false,
+  ) {
     const raw = res.data as unknown as Record<string, unknown>;
     const loginData = (raw.data ?? raw) as {
       accessToken?: string;
@@ -153,6 +185,23 @@ const AuthFormComponent = ({
       setTimeout(() => setError(''), 5000);
       return;
     }
+
+    const profile = profileRes.data.data.profile;
+    if (
+      !skipSocialNamePrompt &&
+      isProviderPlaceholderName(profile.first_name, profile.last_name)
+    ) {
+      const suggestedName =
+        suggestedSocialName.trim() || displayNameFromEmail(profile.email);
+      setSocialName(suggestedName);
+      setSocialNameError('');
+      setSocialNamePrompt({
+        userId: profile._id,
+        forceCreatePin,
+      });
+      return;
+    }
+
     if (profileRes.data.data.profile.settings_info.allow_notifications) {
       await registerCurrentNotificationDevice();
     }
@@ -170,6 +219,58 @@ const AuthFormComponent = ({
     }
 
     if (!isSession) reset({index: 0, routes: [{name: routes.TAB_MAIN}]});
+  }
+
+  async function saveSocialName() {
+    const trimmedName = socialName.trim();
+    if (!socialNamePrompt || trimmedName.length < 2) {
+      setSocialNameError('Enter a name with at least 2 characters.');
+      return;
+    }
+
+    try {
+      setSavingSocialName(true);
+      setSocialNameError('');
+      const formData = new FormData();
+      formData.append('firstName', trimmedName);
+      formData.append('lastName', '');
+
+      const response = await updateProfileDetails(formData, socialNamePrompt.userId);
+      if (!response.ok) {
+        setSocialNameError('Could not save your name. Please try again.');
+        return;
+      }
+
+      // Re-run the normal completion path so the refreshed name is stored in
+      // Redux/MMKV before navigation. The prompt is explicitly skipped here.
+      const profileRes = await getProfileDetails();
+      if (!profileRes.ok || !profileRes.data) {
+        setSocialNameError('Name saved, but your profile could not be refreshed.');
+        return;
+      }
+      setSocialNamePrompt(null);
+      setSocialName('');
+      if (profileRes.data.data.profile.settings_info.allow_notifications) {
+        await registerCurrentNotificationDevice();
+      }
+      await authSet(hasUserDetails, JSON.stringify(profileRes.data.data));
+      if (profileRes.data.data.profile.pin) {
+        await authSet(HAS_SET_NEWPIN, profileRes.data.data.profile.pin);
+      }
+      dispatch(setCredentials(profileRes.data.data));
+      armAuthGrace(60_000);
+      setIsSessionExpired(false);
+      resetState();
+      if (socialNamePrompt.forceCreatePin) {
+        nav.replace(routes.SET_PIN);
+      } else if (!isSession) {
+        reset({index: 0, routes: [{name: routes.TAB_MAIN}]});
+      }
+    } catch {
+      setSocialNameError('Could not save your name. Please try again.');
+    } finally {
+      setSavingSocialName(false);
+    }
   }
 
   async function handleLogin() {
@@ -222,7 +323,13 @@ const AuthFormComponent = ({
         firstName: credential.fullName?.givenName ?? undefined,
         lastName: credential.fullName?.familyName ?? undefined,
       });
-      if (res.ok && res.data) await completeLogin(res, true);
+      const appleSuggestedName = [
+        credential.fullName?.givenName,
+        credential.fullName?.familyName,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      if (res.ok && res.data) await completeLogin(res, true, appleSuggestedName);
       else setError(res.data?.message?.split(':').pop()?.trim() || 'Couldn’t sign you in with Apple.');
     } catch (error: any) {
       if (error?.code !== appleAuth.Error.CANCELED) {
@@ -242,7 +349,7 @@ const AuthFormComponent = ({
         await GoogleSignin.hasPlayServices({showPlayServicesUpdateDialog: true});
       }
 
-      await GoogleSignin.signIn();
+      const googleSignInResult = await GoogleSignin.signIn();
       const {idToken} = await GoogleSignin.getTokens();
 
       if (!idToken) {
@@ -251,7 +358,15 @@ const AuthFormComponent = ({
 
       const res = await handleGoogleLoginAPI({idToken});
       if (res.ok && res.data) {
-        await completeLogin(res);
+        const googleUser =
+          (googleSignInResult as any)?.data?.user ??
+          (googleSignInResult as any)?.user;
+        const googleSuggestedName =
+          googleUser?.name ||
+          [googleUser?.givenName, googleUser?.familyName]
+            .filter(Boolean)
+            .join(' ');
+        await completeLogin(res, false, googleSuggestedName);
       } else {
         setError(
           res.data?.message?.replace(/^[^:]*:\s*/, '') ||
@@ -606,6 +721,47 @@ const AuthFormComponent = ({
         </AppView>
       )}
 
+      <Modal
+        visible={socialNamePrompt !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => undefined}>
+        <View style={styles.socialNameBackdrop}>
+          <View style={styles.socialNameCard}>
+            <AppText style={styles.socialNameTitle}>What should we call you?</AppText>
+            <AppText style={styles.socialNameDescription}>
+              Add a name to finish setting up your account.
+            </AppText>
+            <TextInput
+              placeholder="Your name"
+              value={socialName}
+              onChangeText={value => {
+                setSocialName(value);
+                setSocialNameError('');
+              }}
+              placeholderTextColor={colors.GREY_100}
+              autoCapitalize="words"
+              autoCorrect={false}
+              autoFocus
+              editable={!savingSocialName}
+              style={styles.socialNameInput}
+            />
+            {socialNameError !== '' && (
+              <AppText style={styles.socialNameError}>{socialNameError}</AppText>
+            )}
+            <AppButton
+              title="Continue"
+              bgColor={colors.RED}
+              onPress={saveSocialName}
+              isLoading={savingSocialName}
+              isDisable={savingSocialName}
+              style={styles.socialNameButton}
+              labelStyle={{fontSize: 16}}
+            />
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={modal !== null} onRequestClose={() => setModal(null)} animationType='slide'>
         {modal === 'privacy' ?
           <PrivacyScreen handleFunc={() => setModal(null)} />
@@ -696,5 +852,53 @@ const styles = StyleSheet.create({
     color: '#171A1F',
     fontFamily: fonts.MANROPE_500,
     fontSize: Size.calcHeight(14),
+  },
+  socialNameBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    justifyContent: 'center',
+    paddingHorizontal: Size.calcHeight(22),
+  },
+  socialNameCard: {
+    backgroundColor: '#171A1F',
+    borderRadius: 8,
+    padding: Size.calcHeight(22),
+    borderWidth: 1,
+    borderColor: '#454954',
+  },
+  socialNameTitle: {
+    color: '#FFFFFF',
+    fontFamily: fonts.MANROPE_600,
+    fontSize: Size.calcHeight(20),
+    marginBottom: Size.calcHeight(8),
+  },
+  socialNameDescription: {
+    color: '#BCC1CA',
+    fontFamily: fonts.MANROPE_400,
+    fontSize: Size.calcHeight(14),
+    marginBottom: Size.calcHeight(18),
+  },
+  socialNameInput: {
+    width: '100%',
+    height: 53,
+    borderColor: '#BCC1CA73',
+    borderWidth: 1,
+    borderRadius: 4,
+    color: '#FFFFFF',
+    fontFamily: fonts.MANROPE_400,
+    fontSize: Size.calcHeight(16),
+    paddingHorizontal: Size.calcHeight(16),
+  },
+  socialNameError: {
+    color: colors.RED,
+    fontFamily: fonts.MANROPE_400,
+    fontSize: Size.calcHeight(12),
+    marginTop: Size.calcHeight(8),
+  },
+  socialNameButton: {
+    width: '100%',
+    borderRadius: 4,
+    paddingVertical: Size.calcHeight(15.8),
+    marginTop: Size.calcHeight(18),
   },
 });

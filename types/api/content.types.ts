@@ -69,6 +69,7 @@ export interface IVODContent {
     likes: [];
     runtime: string;
     featured: boolean;
+    verticalFeatured?: boolean;
     createdAt: string;
     upcomingSubscribers: string[];
     active:boolean;

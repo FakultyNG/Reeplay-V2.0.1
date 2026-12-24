@@ -3,12 +3,13 @@ import {ActivityIndicator, FlatList, Pressable, StyleSheet, useWindowDimensions,
 import FastImage from 'react-native-fast-image';
 import Video from 'react-native-video';
 import Share from 'react-native-share';
-import {useNavigation} from '@react-navigation/native';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {AppImage, AppScreen, AppText} from '@/components';
 import {MuteIcon, VolumeIcon} from '@/assets/icons';
-import {getDefaultLibrary} from '@/api/content.api';
+import {getDefaultLibrary, getVerticalFeatured} from '@/api/content.api';
 import {useAppDispatch} from '@/Hooks/reduxHook';
 import {setPreviewContent} from '@/store/slices/previewContentSlice';
+import {setHideTabBar} from '@/store/slices/userSlice';
 import {previewContentType, RootNav} from '@/navigation/AppNavigator';
 import routes from '@/navigation/routes';
 import type {IVODContent} from '@/types/api/content.types';
@@ -23,27 +24,63 @@ const VerticalsScreen = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
-  const [muted, setMuted] = useState(true);
+  const [muted, setMuted] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [playNonce, setPlayNonce] = useState(0);
   const [failedTrailerIds, setFailedTrailerIds] = useState<Set<string>>(new Set());
   const navigation = useNavigation<RootNav>();
   const dispatch = useAppDispatch();
+  const itemsRef = useRef<IVODContent[]>([]);
+  const tabBarTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const positions = useRef<Record<string, number>>({});
+  const videoRefs = useRef<Record<string, {seek: (time: number) => void} | null>>({});
   const viewabilityConfig = useRef({itemVisiblePercentThreshold: 75});
   const onViewableItemsChanged = useRef(({viewableItems}: {viewableItems: Array<{index?: number | null}>}) => {
     const index = viewableItems[0]?.index;
-    if (typeof index === 'number') setActiveIndex(index);
+    if (typeof index === 'number') {
+      setActiveIndex(index);
+      setPaused(false);
+      if (itemsRef.current[index]?._id) positions.current[itemsRef.current[index]._id] = 0;
+      setPlayNonce(value => value + 1);
+    }
   }).current;
+
+  const showTabBarTemporarily = useCallback(() => {
+    dispatch(setHideTabBar(false));
+    if (tabBarTimer.current) clearTimeout(tabBarTimer.current);
+    tabBarTimer.current = setTimeout(() => dispatch(setHideTabBar(true)), 3000);
+  }, [dispatch]);
+
+  useFocusEffect(useCallback(() => {
+    dispatch(setHideTabBar(false));
+    setPaused(false);
+    return () => {
+      if (tabBarTimer.current) clearTimeout(tabBarTimer.current);
+      dispatch(setHideTabBar(false));
+      setPaused(true);
+    };
+  }, [dispatch]));
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
-    const response = await getDefaultLibrary({
-      pagination: {page: 1, limit: PAGE_SIZE},
-      filters: {type: 'series', format: 'vertical', sort: 'newest'},
-    });
-    if (response.ok && response.data) {
-      setItems((response.data.data ?? []).filter(item => item.format === 'vertical'));
+    const ranked = await getVerticalFeatured({page: 1, limit: PAGE_SIZE});
+    if (ranked.ok && ranked.data) {
+      const verticals = (ranked.data.data ?? []).filter(item => item.format === 'vertical');
+      if (verticals.length) {
+        setItems(verticals);
+        itemsRef.current = verticals;
+      } else {
+        const fallback = await getDefaultLibrary({
+          pagination: {page: 1, limit: PAGE_SIZE},
+          filters: {type: 'series', format: 'vertical', sort: 'newest'},
+        });
+        const fallbackItems = fallback.ok && fallback.data ? (fallback.data.data ?? []).filter(item => item.format === 'vertical') : [];
+        setItems(fallbackItems);
+        itemsRef.current = fallbackItems;
+      }
     } else {
-      setError(response.data?.message || 'Verticals could not be loaded.');
+      setError(ranked.data?.message || 'Verticals could not be loaded.');
     }
     setLoading(false);
   }, []);
@@ -84,7 +121,7 @@ const VerticalsScreen = () => {
         viewabilityConfig={viewabilityConfig.current}
         onViewableItemsChanged={onViewableItemsChanged}
         renderItem={({item, index}) => (
-          <Pressable onPress={() => openTitle(item)} style={[styles.slide, {height, width}]}>
+          <Pressable onPress={() => {setPaused(value => !value); showTabBarTemporarily();}} style={[styles.slide, {height, width}]}> 
             <AppImage
               source={{uri: item.portraitPhoto || item.landscapePhoto, priority: FastImage.priority.high}}
               style={StyleSheet.absoluteFillObject}
@@ -97,9 +134,16 @@ const VerticalsScreen = () => {
                 resizeMode="cover"
                 muted={muted}
                 repeat
-                paused={false}
+                ref={ref => {videoRefs.current[item._id] = ref;}}
+                key={`${item._id}-${playNonce}`}
+                paused={paused || activeIndex !== index}
                 playInBackground={false}
                 playWhenInactive={false}
+                onLoad={() => {
+                  const position = positions.current[item._id] || 0;
+                  if (position > 0) videoRefs.current[item._id]?.seek(position);
+                }}
+                onProgress={({currentTime}) => {positions.current[item._id] = currentTime;}}
                 onError={() => setFailedTrailerIds(previous => {
                   const next = new Set(previous);
                   next.add(item._id);
@@ -112,6 +156,7 @@ const VerticalsScreen = () => {
               <View>
                 <AppText style={styles.brand}>REEPLAY</AppText>
                 <AppText style={styles.verticalLabel}>VERTICAL SERIES</AppText>
+                {item.verticalFeatured ? <View style={styles.featuredBadge}><AppText style={styles.featuredBadgeText}>FEATURED</AppText></View> : null}
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel={muted ? 'Unmute trailer' : 'Mute trailer'} onPress={event => {event.stopPropagation(); setMuted(value => !value);}} style={styles.iconButton}>{muted ? <VolumeIcon width={20} height={20} /> : <MuteIcon width={18} height={20} />}</Pressable>
             </View>
@@ -120,7 +165,7 @@ const VerticalsScreen = () => {
               <AppText style={styles.subtitle} numberOfLines={2}>{item.subtitle || item.description}</AppText>
               <View style={styles.bottomRow}>
                 <AppText style={styles.access}>{item.vidClass === 'free' ? 'FREE TO WATCH' : 'SEASON PASS'}</AppText>
-                <View style={styles.watchButton}><AppText style={styles.watchButtonText}>View episodes  ›</AppText></View>
+                <Pressable onPress={event => {event.stopPropagation(); openTitle(item);}} style={styles.watchButton}><AppText style={styles.watchButtonText}>View episodes  ›</AppText></Pressable>
               </View>
             </View>
             <View style={styles.swipeHint}><AppText style={styles.swipeArrow}>↑</AppText><AppText style={styles.swipeText}>SWIPE FOR MORE</AppText></View>
@@ -151,6 +196,8 @@ const styles = StyleSheet.create({
   iconButton: {alignItems: 'center', backgroundColor: 'transparent', height: 36, justifyContent: 'center', width: 36},
   brand: {color: '#fff', fontSize: 12, letterSpacing: 2.5, fontWeight: '800'},
   verticalLabel: {color: 'rgba(255,255,255,0.78)', fontSize: 9, fontWeight: '700', letterSpacing: 1.25, marginTop: 4},
+  featuredBadge: {alignSelf: 'flex-start', backgroundColor: 'rgba(238,39,38,0.9)', borderRadius: 8, marginTop: 5, paddingHorizontal: 7, paddingVertical: 3},
+  featuredBadgeText: {color: '#fff', fontSize: 7, fontWeight: '800', letterSpacing: 0.8},
   copy: {position: 'absolute', left: 24, right: 24, bottom: 150},
   title: {color: '#fff', fontSize: 34, lineHeight: 39, fontWeight: '800'},
   subtitle: {color: 'rgba(255,255,255,0.78)', fontSize: 14, lineHeight: 20, marginTop: 10, maxWidth: 340},

@@ -286,6 +286,14 @@ export const getDefaultLibrary = async ({pagination, filters = {}}:{pagination:I
     return response;
 }
 
+/** The dedicated Vertical feed: manual admin picks, then recent, then engagement-ranked items. */
+export const getVerticalFeatured = async (pagination: IPagination = {page: 1, limit: 5}) =>
+    await apiCall<IVODbyEnumIDResponse>(baseApi =>
+        baseApi.get<IVODbyEnumIDResponse>(
+            `/customers/media/vod/fetch/vertical-featured?page=${pagination.page}&limit=${Math.min(pagination.limit, 5)}`,
+        ),
+    );
+
 export const getPersonalizedContent = async ({
     pagination,
     genreIds = [],

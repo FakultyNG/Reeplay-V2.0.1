@@ -29,7 +29,7 @@ import colors from '@/configs/colors';
 import {refreshCardDetailsVisibility} from '@/Utils/refreshCardDetailsVisibility';
 
 const PAGE_SIZE = 20;
-type ContentType = LibraryFilters['type'] | 'all';
+type ContentType = LibraryFilters['type'] | 'vertical' | 'all';
 type AccessType = LibraryFilters['access'] | 'all';
 type SortType = NonNullable<LibraryFilters['sort']>;
 
@@ -38,7 +38,7 @@ const TYPE_OPTIONS: {label: string; value: ContentType}[] = [
   {label: 'Movies', value: 'movie'},
   {label: 'Series', value: 'series'},
   {label: 'Music', value: 'music-video'},
-  {label: 'Skits', value: 'skit'},
+  {label: 'Verticals', value: 'vertical'},
 ];
 const ACCESS_OPTIONS: {label: string; value: AccessType}[] = [
   {label: 'All access', value: 'all'},
@@ -105,13 +105,13 @@ const LibraryScreen = ({
   );
 
   const apiFilters = useMemo<LibraryFilters>(() => ({
-    type: contentType === 'all' ? undefined : contentType,
+    type: contentType === 'all' ? undefined : contentType === 'vertical' ? 'series' : contentType,
     access: filters.access === 'all' ? undefined : filters.access,
     genreId: filters.genreId || undefined,
     categoryId: filters.categoryId || undefined,
     sort: filters.sort,
-    format: initialFormat,
-  }), [contentType, filters]);
+    format: contentType === 'vertical' ? 'vertical' : initialFormat,
+  }), [contentType, filters, initialFormat]);
 
   const fetchPage = useCallback(async (targetPage: number, replace: boolean) => {
     if (!replace && loadingMoreRef.current) return;

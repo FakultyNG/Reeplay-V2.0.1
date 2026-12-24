@@ -217,7 +217,7 @@ export const useStorePurchase = (
         // after Railway has verified the token and durably granted entitlement.
         await finishStoreTransaction({purchase, isConsumable: true});
         completed = true;
-        if (!options.silent) ToastNotification('success', 'Access unlocked for 30 days');
+        if (!options.silent) ToastNotification('success', 'Access unlocked');
         return true;
       } catch (error) {
         if (!options.silent) {

@@ -12,6 +12,7 @@ import AuthNavigation from './AuthNavigation';
 import TabNavigation from './TabNavigation';
 import FullScreenModal from '@/Screens/VideoScreen/FullScreenModal';
 import PreviewScreen from '@/Screens/Preview/PreviewScreen';
+import VerticalPreviewScreen from '@/Screens/Verticals/VerticalPreviewScreen';
 import CastScreeen from '@/Screens/Preview/CastScreeen';
 import DownoadScreen from '@/Screens/Download/DownoadScreen';
 import WatchlistScreen from '@/Screens/Menu/WatchlistScreen';
@@ -55,6 +56,7 @@ export type RootStackParamList = {
     contentType?: string;
     contentPrice?: string;
     videoURL: string;
+    vertical?: boolean;
     /** A play-overlay entry should resolve the main asset, not autoplay a trailer. */
     autoPlayMain?: boolean;
   };
@@ -139,13 +141,14 @@ const AppNavigator = (): JSX.Element => {
       </RootStack.Group>
 
       <RootStack.Group>
-        <RootStack.Screen
-          name={routes.PREVIEW_SCREEN}>
-            {() => (
-    <OrientationWrapper>
-       {(injectedProps) => <PreviewScreen {...injectedProps} />}
-    </OrientationWrapper>
-  )}
+          <RootStack.Screen name={routes.PREVIEW_SCREEN}>
+            {({route}) => (route.params as {vertical?: boolean} | undefined)?.vertical ? (
+              <VerticalPreviewScreen />
+            ) : (
+              <OrientationWrapper>
+                {(injectedProps) => <PreviewScreen {...injectedProps} />}
+              </OrientationWrapper>
+            )}
           </RootStack.Screen>
       </RootStack.Group>
 

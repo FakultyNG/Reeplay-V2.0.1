@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="760" viewBox="0 0 900 760">
+  <defs>
+    <linearGradient id="titanium" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#5f636b"/><stop offset=".22" stop-color="#17191f"/><stop offset=".72" stop-color="#30343c"/><stop offset="1" stop-color="#0d0f13"/></linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#32151d"/><stop offset=".5" stop-color="#8d3f4e"/><stop offset="1" stop-color="#21171c"/></linearGradient>
+    <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="14"/><feComponentTransfer><feFuncA type="linear" slope=".55"/></feComponentTransfer><feOffset dy="12"/></filter>
+  </defs>
+  <rect width="900" height="760" fill="#090a0d"/>
+  <text x="450" y="38" fill="#fff" font-family="Arial" font-size="18" font-weight="700" text-anchor="middle">REEPLAY · VERTICAL FORMAT</text>
+  <rect x="286" y="74" width="328" height="568" rx="47" fill="#000" opacity=".8" filter="url(#shadow)"/>
+  <rect x="295" y="64" width="310" height="560" rx="45" fill="url(#titanium)" stroke="#858a93" stroke-opacity=".55" stroke-width="2"/>
+  <rect x="303" y="72" width="294" height="544" rx="39" fill="#0b0d11" stroke="#d5d8de" stroke-opacity=".16"/>
+  <rect x="315" y="104" width="270" height="480" rx="23" fill="url(#screen)"/>
+  <circle cx="477" cy="227" r="105" fill="#b65361" opacity=".42"/>
+  <path d="M315 390 C385 340 450 450 515 370 S555 320 585 350 V584 H315Z" fill="#120d11" opacity=".7"/>
+  <rect x="315" y="104" width="270" height="67" fill="#ee2726" fill-opacity=".12" stroke="#ee6666" stroke-dasharray="6 6"/>
+  <rect x="315" y="479" width="270" height="105" fill="#ee2726" fill-opacity=".12" stroke="#ee6666" stroke-dasharray="6 6"/>
+  <rect x="340" y="218" width="220" height="250" fill="none" stroke="#fff" stroke-opacity=".45" stroke-dasharray="5 7"/>
+  <rect x="413" y="116" width="74" height="20" rx="10" fill="#050609"/>
+  <circle cx="474" cy="126" r="3" fill="#1a202b"/>
+  <rect x="286" y="176" width="5" height="54" rx="2.5" fill="#080a0e"/>
+  <rect x="286" y="247" width="5" height="31" rx="2.5" fill="#080a0e"/>
+  <rect x="609" y="188" width="5" height="76" rx="2.5" fill="#080a0e"/>
+  <rect x="609" y="283" width="5" height="53" rx="2.5" fill="#080a0e"/>
+  <rect x="416" y="572" width="68" height="4" rx="2" fill="#fff" fill-opacity=".7"/>
+  <path d="M245 104h40M265 104v67M245 171h40" stroke="#ee6666" stroke-width="2" fill="none"/>
+  <path d="M245 479h40M265 479v105M245 584h40" stroke="#ee6666" stroke-width="2" fill="none"/>
+  <path d="M340 343h-75M265 343v125M265 468h75" stroke="#8d94a6" stroke-width="2" fill="none"/>
+  <text x="65" y="127" fill="#ff7777" font-family="Arial" font-size="14" font-weight="700">TOP SAFE AREA</text>
+  <text x="65" y="149" fill="#9097a8" font-family="Arial" font-size="12">Keep clear of brand / status UI</text>
+  <text x="65" y="355" fill="#d8dce6" font-family="Arial" font-size="14" font-weight="700">CONTENT SAFE ZONE</text>
+  <text x="65" y="377" fill="#9097a8" font-family="Arial" font-size="12">Place faces, titles, and key actions here</text>
+  <text x="65" y="502" fill="#ff7777" font-family="Arial" font-size="14" font-weight="700">BOTTOM SAFE AREA</text>
+  <text x="65" y="524" fill="#9097a8" font-family="Arial" font-size="12">Keep clear of actions / navigation</text>
+  <text x="450" y="690" fill="#fff" fill-opacity=".76" font-family="Arial" font-size="15" text-anchor="middle">1080 × 1920 px · 9:16 · H.264 / AAC</text>
+</svg>

@@ -89,6 +89,7 @@ export interface IVODContent {
     seasons: [];
     video: string;
     trailer: string;
+    format?: 'standard' | 'vertical' | 'short-film';
     amount?: number,
     currency?: string
 }

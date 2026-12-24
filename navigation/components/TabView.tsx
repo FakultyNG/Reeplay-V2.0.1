@@ -155,8 +155,11 @@ const MyTabBar = ({state, descriptors, navigation}: BottomTabBarProps) => {
                       {isFocused ? <FLiveIcon /> : <LiveIcon />}
                     </View>
                   )}
-                  {labelText === 'Short Drama' && <BigPlayIcon />}
-                  {labelText === 'Short Films' && <BigPlayIcon />}
+                  {labelText === 'Verticals' && (
+                    <View style={styles.verticalIconWrap}>
+                      <BigPlayIcon width={20} height={24} />
+                    </View>
+                  )}
                   {labelText === 'Upcoming' &&
                     (isFocused ? <FUpcomingIcon /> : <UpcomingIcon />)}
                   {labelText === 'Library' &&
@@ -230,6 +233,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: Size.calcHeight(6),
     paddingHorizontal: Size.calcWidth(8),
+  },
+  verticalIconWrap: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tabLabel: {
     fontFamily: fonts.ROBOTO_700,

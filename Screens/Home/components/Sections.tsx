@@ -27,6 +27,8 @@ const TOP_TEN_ROW: ICategoryData = {
   position: 0,
 };
 
+const isTopTenCategory = (name: string) => /^top\s*(10|ten)\b/i.test(name.trim());
+
 type CategoryRowProps = {
   category: ICategoryData;
   index: number;
@@ -105,12 +107,8 @@ const Sections = ({deferHeavy = false, afterFirstCategory}: Props) => {
     ? IMMEDIATE_ROW_COUNT
     : Math.max(enabledCount, IMMEDIATE_ROW_COUNT);
   const categoryRows = cat.slice(0, visibleCount);
-  const legacyTopTenIndex = categoryRows.findIndex(row =>
-    row.name.toLowerCase().includes('top 10'),
-  );
-  const rows = categoryRows.filter(
-    row => !row.name.toLowerCase().includes('top 10'),
-  );
+  const legacyTopTenIndex = categoryRows.findIndex(row => isTopTenCategory(row.name));
+  const rows = categoryRows.filter(row => !isTopTenCategory(row.name));
   rows.splice(
     legacyTopTenIndex >= 0 ? legacyTopTenIndex : Math.min(1, rows.length),
     0,

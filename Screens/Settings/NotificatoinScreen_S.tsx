@@ -17,35 +17,56 @@ const NotificatoinScreen_S = () => {
   const dispatch = useAppDispatch();
   const settings = useAppSelector(selectUser).settings_info;
   const [notificationsEnabled, setNotificationsEnabled] = useState(settings.allow_notifications);
+  const [newArrivalsEnabled, setNewArrivalsEnabled] = useState(settings.new_arrivals);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setNotificationsEnabled(settings.allow_notifications);
+    setNewArrivalsEnabled(settings.new_arrivals);
   }, [settings]);
 
-  const updatePreference = async (value: boolean) => {
+  const savePreferences = async (changes: {allow_notifications?: boolean; new_arrivals?: boolean}, nextMaster: boolean, nextArrivals: boolean) => {
     if (saving) return;
-    const previous = notificationsEnabled;
-    setNotificationsEnabled(value);
+    const previousMaster = notificationsEnabled;
+    const previousArrivals = newArrivalsEnabled;
+    setNotificationsEnabled(nextMaster);
+    setNewArrivalsEnabled(nextArrivals);
     setSaving(true);
 
     try {
-      if (value) {
+      if (nextMaster || nextArrivals) {
         const registered = await registerCurrentNotificationDevice();
         if (!registered) throw new Error('Please allow notifications in your device settings.');
       }
-      const response = await setNotificationPreferences({allow_notifications: value});
+      const response = await setNotificationPreferences(changes);
       if (!response.ok) throw new Error(response.data?.message || 'Unable to save notification settings.');
-      if (!value) await unregisterNotificationDevice();
+      if (!nextMaster) await unregisterNotificationDevice();
 
       const profile = await getProfileDetails();
       if (profile.ok && profile.data) dispatch(setCredentials(profile.data.data));
     } catch (error) {
-      setNotificationsEnabled(previous);
+      setNotificationsEnabled(previousMaster);
+      setNewArrivalsEnabled(previousArrivals);
       Alert.alert('Notifications not updated', error instanceof Error ? error.message : 'Please try again.');
     } finally {
       setSaving(false);
     }
+  };
+
+  const updateMasterPreference = (value: boolean) => {
+    savePreferences(
+      {allow_notifications: value, ...(value ? {} : {new_arrivals: false})},
+      value,
+      value ? newArrivalsEnabled : false,
+    );
+  };
+
+  const updateNewArrivalsPreference = (value: boolean) => {
+    savePreferences(
+      {allow_notifications: value ? true : notificationsEnabled, new_arrivals: value},
+      value ? true : notificationsEnabled,
+      value,
+    );
   };
 
   return (
@@ -54,7 +75,7 @@ const NotificatoinScreen_S = () => {
         <AppHeader />
         <AppText className="font-LEXEND_600 text-white text-xl mt-7">Notifications</AppText>
         <AppText className="font-MANROPE_400 text-sm text-grey_200 mt-2 mb-5">
-          Control all Reeplay push notifications from one setting. Upcoming reminders are included.
+          Choose which Reeplay notifications you want to receive. New arrivals are off until you opt in.
         </AppText>
       </AppView>
       <AppView style={styles.card}>
@@ -63,7 +84,14 @@ const NotificatoinScreen_S = () => {
           description="Master switch for push notifications on this device."
           value={notificationsEnabled}
           disabled={saving}
-          onToggle={updatePreference}
+          onToggle={updateMasterPreference}
+        />
+        <PreferenceRow
+          title="New arrivals"
+          description="Get notified when newly published content is ready to watch."
+          value={newArrivalsEnabled}
+          disabled={saving || !notificationsEnabled}
+          onToggle={updateNewArrivalsPreference}
         />
       </AppView>
     </AppScreen>

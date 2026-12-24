@@ -6,8 +6,9 @@ import Share from 'react-native-share';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {AppImage, AppScreen, AppText} from '@/components';
 import {MuteIcon, VolumeIcon} from '@/assets/icons';
-import {getDefaultLibrary, getVerticalFeatured} from '@/api/content.api';
+import {fetchSeasonsForSeries, getDefaultLibrary, getVerticalFeatured} from '@/api/content.api';
 import {useAppDispatch} from '@/Hooks/reduxHook';
+import {useStorePurchase} from '@/Hooks/useStorePurchase';
 import {setPreviewContent} from '@/store/slices/previewContentSlice';
 import {setHideTabBar} from '@/store/slices/userSlice';
 import {previewContentType, RootNav} from '@/navigation/AppNavigator';
@@ -26,10 +27,12 @@ const VerticalsScreen = () => {
   const [activeIndex, setActiveIndex] = useState(0);
   const [muted, setMuted] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [activeSeasonId, setActiveSeasonId] = useState<string | null>(null);
   const [playNonce, setPlayNonce] = useState(0);
   const [failedTrailerIds, setFailedTrailerIds] = useState<Set<string>>(new Set());
   const navigation = useNavigation<RootNav>();
   const dispatch = useAppDispatch();
+  const {displayPrice, prepare} = useStorePurchase();
   const itemsRef = useRef<IVODContent[]>([]);
   const tabBarTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const positions = useRef<Record<string, number>>({});
@@ -86,6 +89,27 @@ const VerticalsScreen = () => {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    const item = items[activeIndex];
+    setActiveSeasonId(null);
+    if (!item || item.vidClass === 'free') return;
+    let current = true;
+    void fetchSeasonsForSeries({
+      _id: item._id,
+      pagination: {page: 1, limit: 1},
+    }).then(response => {
+      if (!current || !response.ok || !response.data) return;
+      setActiveSeasonId(response.data.data?.[0]?._id ?? null);
+    });
+    return () => { current = false; };
+  }, [activeIndex, items]);
+
+  useEffect(() => {
+    const item = items[activeIndex];
+    if (!item || item.vidClass === 'free' || !activeSeasonId) return;
+    void prepare({videoId: item._id, seasonId: activeSeasonId});
+  }, [activeIndex, activeSeasonId, items, prepare]);
 
   const openTitle = (item: IVODContent) => {
     dispatch(setPreviewContent(item));
@@ -164,7 +188,7 @@ const VerticalsScreen = () => {
               <AppText style={styles.title}>{item.title}</AppText>
               <AppText style={styles.subtitle} numberOfLines={2}>{item.subtitle || item.description}</AppText>
               <View style={styles.bottomRow}>
-                <AppText style={styles.access}>{item.vidClass === 'free' ? 'FREE TO WATCH' : 'SEASON PASS'}</AppText>
+                <AppText style={styles.access}>{item.vidClass === 'free' ? 'FREE TO WATCH' : displayPrice}</AppText>
                 <Pressable onPress={event => {event.stopPropagation(); openTitle(item);}} style={styles.watchButton}><AppText style={styles.watchButtonText}>View episodes  ›</AppText></Pressable>
               </View>
             </View>

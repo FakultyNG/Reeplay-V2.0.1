@@ -56,6 +56,7 @@ xcodebuild \
   -sdk iphonesimulator \
   -destination "platform=iOS Simulator,id=$UDID" \
   -derivedDataPath "$DERIVED_DATA" \
+  SWIFT_ACTIVE_COMPILATION_CONDITIONS="RELEASE SMOKE_TEST" \
   CODE_SIGNING_ALLOWED=NO \
   ONLY_ACTIVE_ARCH=YES \
   build | tee "$ARTIFACT_DIR/xcodebuild.log"
@@ -69,6 +70,9 @@ test "$FIREBASE_BUNDLE_ID" = "com.reeplayv2"
 
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b
+# A simulator can retain CodePush data between smoke runs. Remove the app
+# before installation so this run cannot start from a stale OTA package.
+xcrun simctl uninstall "$UDID" com.reeplayv2 >/dev/null 2>&1 || true
 xcrun simctl install "$UDID" "$APP_PATH"
 
 capture_cold_checkpoint() {

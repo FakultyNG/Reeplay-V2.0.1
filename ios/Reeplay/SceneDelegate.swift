@@ -86,6 +86,10 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
   override func bundleURL() -> URL? {
 #if DEBUG
     RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index")
+#elseif SMOKE_TEST
+    // The release smoke test must validate the bundle produced by this build,
+    // not a previously downloaded CodePush package left on the simulator.
+    Bundle.main.url(forResource: "main", withExtension: "jsbundle")
 #else
     CodePush.bundleURL()
 #endif

@@ -16,7 +16,8 @@ import routes from '@/navigation/routes';
 import type {IVODContent} from '@/types/api/content.types';
 import colors from '@/configs/colors';
 import {buildShareUrl} from '@/Utils/shareLinks';
-import {shouldShowVerticalPoster, TAB_BAR_HIDE_DELAY_MS} from './verticalFeed.helpers';
+import {resolvePlaybackSource} from '@/components/video/playbackConfig';
+import {getVerticalPreviewSource, shouldShowVerticalPoster, TAB_BAR_HIDE_DELAY_MS} from './verticalFeed.helpers';
 
 const PAGE_SIZE = 20;
 
@@ -174,10 +175,16 @@ const VerticalsScreen = () => {
           ));
           activateIndex(nextIndex);
         }}
-        renderItem={({item, index}) => (
+        renderItem={({item, index}) => {
+          const previewSource = getVerticalPreviewSource({
+            trailer: item.trailer,
+            video: item.video,
+            isFree: item.vidClass === 'free',
+          });
+          return (
           <Pressable onPress={() => {setPaused(value => !value); showTabBarTemporarily();}} style={[styles.slide, {height, width}]}> 
             {shouldShowVerticalPoster({
-              hasTrailer: Boolean(item.trailer),
+              hasTrailer: Boolean(previewSource),
               trailerFailed: failedTrailerIds.has(item._id),
               trailerReady: readyTrailerIds.has(item._id),
             }) && (
@@ -187,9 +194,9 @@ const VerticalsScreen = () => {
                 resizeMode={FastImage.resizeMode.cover}
               />
             )}
-            {Boolean(item.trailer) && activeIndex === index && !failedTrailerIds.has(item._id) ? (
+            {Boolean(previewSource) && activeIndex === index && !failedTrailerIds.has(item._id) ? (
               <Video
-                source={{uri: item.trailer}}
+                source={resolvePlaybackSource(previewSource, 'vod')}
                 style={[StyleSheet.absoluteFillObject, {opacity: readyTrailerIds.has(item._id) ? 1 : 0}]}
                 resizeMode="cover"
                 muted={muted}
@@ -236,7 +243,8 @@ const VerticalsScreen = () => {
             </View>
             <View style={styles.swipeHint}><AppText style={styles.swipeArrow}>↑</AppText><AppText style={styles.swipeText}>SWIPE FOR MORE</AppText></View>
           </Pressable>
-        )}
+          );
+        }}
       />
     </AppScreen>
   );

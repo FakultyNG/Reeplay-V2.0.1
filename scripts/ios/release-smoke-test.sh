@@ -195,8 +195,12 @@ python3 scripts/ios/assert-screenshot-visible.py "$ARTIFACT_DIR/cold-launch-30s.
 # the app and creates a false launch failure, so deep-link forwarding is tested
 # separately from this release-startup check.
 xcrun simctl terminate "$UDID" com.reeplayv2
+# Give SpringBoard/CoreSimulator time to finish tearing down the previous
+# scene before starting the warm-path launch. Without this pause, iOS 27
+# simulators can return a live PID while the app's window is still blank.
+sleep 3
 xcrun simctl spawn "$UDID" log erase --all >/dev/null 2>&1 || true
-WARM_LAUNCH_OUTPUT="$(xcrun simctl launch "$UDID" com.reeplayv2)"
+WARM_LAUNCH_OUTPUT="$(xcrun simctl launch --terminate-running-process "$UDID" com.reeplayv2)"
 printf '%s\n' "$WARM_LAUNCH_OUTPUT" | tee "$ARTIFACT_DIR/warm-launch.txt"
 WARM_PID="$(printf '%s\n' "$WARM_LAUNCH_OUTPUT" | awk '{print $NF}')"
 [[ "$WARM_PID" =~ ^[0-9]+$ ]]

@@ -16,6 +16,7 @@ import routes from '@/navigation/routes';
 import type {IVODContent} from '@/types/api/content.types';
 import colors from '@/configs/colors';
 import {buildShareUrl} from '@/Utils/shareLinks';
+import {shouldShowVerticalPoster, TAB_BAR_HIDE_DELAY_MS} from './verticalFeed.helpers';
 
 const PAGE_SIZE = 20;
 
@@ -30,32 +31,46 @@ const VerticalsScreen = () => {
   const [activeSeasonId, setActiveSeasonId] = useState<string | null>(null);
   const [playNonce, setPlayNonce] = useState(0);
   const [failedTrailerIds, setFailedTrailerIds] = useState<Set<string>>(new Set());
+  const [readyTrailerIds, setReadyTrailerIds] = useState<Set<string>>(new Set());
   const navigation = useNavigation<RootNav>();
   const dispatch = useAppDispatch();
   const {displayPrice, prepare} = useStorePurchase();
   const itemsRef = useRef<IVODContent[]>([]);
   const tabBarTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeIndexRef = useRef(0);
   const positions = useRef<Record<string, number>>({});
   const videoRefs = useRef<Record<string, {seek: (time: number) => void} | null>>({});
   const viewabilityConfig = useRef({itemVisiblePercentThreshold: 75});
+  const activateIndex = useCallback((index: number) => {
+    if (index < 0 || index >= itemsRef.current.length || index === activeIndexRef.current) return;
+    activeIndexRef.current = index;
+    setActiveIndex(index);
+    setPaused(false);
+    const nextId = itemsRef.current[index]?._id;
+    if (nextId) {
+      positions.current[nextId] = 0;
+      setReadyTrailerIds(previous => {
+        if (!previous.has(nextId)) return previous;
+        const next = new Set(previous);
+        next.delete(nextId);
+        return next;
+      });
+    }
+    setPlayNonce(value => value + 1);
+  }, []);
   const onViewableItemsChanged = useRef(({viewableItems}: {viewableItems: Array<{index?: number | null}>}) => {
     const index = viewableItems[0]?.index;
-    if (typeof index === 'number') {
-      setActiveIndex(index);
-      setPaused(false);
-      if (itemsRef.current[index]?._id) positions.current[itemsRef.current[index]._id] = 0;
-      setPlayNonce(value => value + 1);
-    }
+    if (typeof index === 'number') activateIndex(index);
   }).current;
 
   const showTabBarTemporarily = useCallback(() => {
-    dispatch(setHideTabBar(true));
+    dispatch(setHideTabBar(false));
     if (tabBarTimer.current) clearTimeout(tabBarTimer.current);
-    tabBarTimer.current = setTimeout(() => dispatch(setHideTabBar(true)), 3000);
+    tabBarTimer.current = setTimeout(() => dispatch(setHideTabBar(true)), TAB_BAR_HIDE_DELAY_MS);
   }, [dispatch]);
 
   useFocusEffect(useCallback(() => {
-    dispatch(setHideTabBar(false));
+    dispatch(setHideTabBar(true));
     setPaused(false);
     return () => {
       if (tabBarTimer.current) clearTimeout(tabBarTimer.current);
@@ -157,17 +172,15 @@ const VerticalsScreen = () => {
             items.length - 1,
             Math.round(event.nativeEvent.contentOffset.y / height),
           ));
-          if (nextIndex !== activeIndex) {
-            setActiveIndex(nextIndex);
-            setPaused(false);
-            const nextId = itemsRef.current[nextIndex]?._id;
-            if (nextId) positions.current[nextId] = 0;
-            setPlayNonce(value => value + 1);
-          }
+          activateIndex(nextIndex);
         }}
         renderItem={({item, index}) => (
           <Pressable onPress={() => {setPaused(value => !value); showTabBarTemporarily();}} style={[styles.slide, {height, width}]}> 
-            {(!item.trailer || failedTrailerIds.has(item._id)) && (
+            {shouldShowVerticalPoster({
+              hasTrailer: Boolean(item.trailer),
+              trailerFailed: failedTrailerIds.has(item._id),
+              trailerReady: readyTrailerIds.has(item._id),
+            }) && (
               <AppImage
                 source={{uri: item.portraitPhoto || item.landscapePhoto, priority: FastImage.priority.high}}
                 style={StyleSheet.absoluteFillObject}
@@ -177,7 +190,7 @@ const VerticalsScreen = () => {
             {Boolean(item.trailer) && activeIndex === index && !failedTrailerIds.has(item._id) ? (
               <Video
                 source={{uri: item.trailer}}
-                style={StyleSheet.absoluteFillObject}
+                style={[StyleSheet.absoluteFillObject, {opacity: readyTrailerIds.has(item._id) ? 1 : 0}]}
                 resizeMode="cover"
                 muted={muted}
                 repeat
@@ -190,6 +203,12 @@ const VerticalsScreen = () => {
                   const position = positions.current[item._id] || 0;
                   if (position > 0) videoRefs.current[item._id]?.seek(position);
                 }}
+                onReadyForDisplay={() => setReadyTrailerIds(previous => {
+                  if (previous.has(item._id)) return previous;
+                  const next = new Set(previous);
+                  next.add(item._id);
+                  return next;
+                })}
                 onProgress={({currentTime}) => {positions.current[item._id] = currentTime;}}
                 onError={() => setFailedTrailerIds(previous => {
                   const next = new Set(previous);

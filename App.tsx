@@ -169,6 +169,14 @@ function App(): React.JSX.Element {
     recordStartupStage('local_environment_ready');
   }, []);
 
+  // Keep the release smoke-test mount marker ahead of optional integrations.
+  // Firebase Messaging can be unavailable on a simulator; that must never
+  // make the app appear not to have mounted.
+  useEffect(() => {
+    recordStartupStage('app_mounted');
+    recordStartupStage('react_root_mounted');
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     const refreshRemoteSettings = async () => {
@@ -224,25 +232,33 @@ function App(): React.JSX.Element {
   }, [setGuestAccessEnabled]);
 
   useEffect(() => {
-    const tokenSubscription = messaging().onTokenRefresh(token => {
-      syncRefreshedNotificationToken(token).catch(() => {});
-    });
-    const openedSubscription = messaging().onNotificationOpenedApp(message => {
-      queueNotificationOpen({...message.data, _messageId: message.messageId || ''});
-    });
+    let tokenSubscription: (() => void) | undefined;
+    let openedSubscription: (() => void) | undefined;
 
-    messaging()
-      .getInitialNotification()
-      .then(message => {
-        if (message) {
-          queueNotificationOpen({...message.data, _messageId: message.messageId || ''});
-        }
-      })
-      .catch(error => recordStartupFailure('initial_notification', error));
+    try {
+      const messagingClient = messaging();
+      tokenSubscription = messagingClient.onTokenRefresh(token => {
+        syncRefreshedNotificationToken(token).catch(() => {});
+      });
+      openedSubscription = messagingClient.onNotificationOpenedApp(message => {
+        queueNotificationOpen({...message.data, _messageId: message.messageId || ''});
+      });
+
+      messagingClient
+        .getInitialNotification()
+        .then(message => {
+          if (message) {
+            queueNotificationOpen({...message.data, _messageId: message.messageId || ''});
+          }
+        })
+        .catch(error => recordStartupFailure('initial_notification', error));
+    } catch (error) {
+      recordStartupFailure('messaging_listener_setup', error);
+    }
 
     return () => {
-      tokenSubscription();
-      openedSubscription();
+      tokenSubscription?.();
+      openedSubscription?.();
     };
   }, []);
 
@@ -595,9 +611,6 @@ function App(): React.JSX.Element {
   }, [liveEnabled, navigationReady]);
 
   useEffect(() => {
-    recordStartupStage('app_mounted');
-    recordStartupStage('react_root_mounted');
-
     try {
       startAnalyticsSession();
     } catch (error) {

@@ -127,13 +127,18 @@ sleep 5
 capture_cold_checkpoint 20
 sleep 10
 capture_cold_checkpoint 30
+# Firebase initialization and the first navigation render can exceed 30s on
+# the current Codemagic iOS simulator. Keep the 30s checkpoint for diagnosis,
+# but allow the startup contract to complete before declaring failure.
+sleep 20
+capture_cold_checkpoint 50
 stop_cold_log_stream
 xcrun simctl spawn "$UDID" log show \
   --style compact \
   --last 3m \
   --predicate 'process == "Reeplay"' > "$ARTIFACT_DIR/cold-Reeplay.log" || true
 cp "$ARTIFACT_DIR/cold-Reeplay.log" "$ARTIFACT_DIR/cold-Reeplay-30s.log"
-cp "$ARTIFACT_DIR/cold-launch-30s.png" "$ARTIFACT_DIR/cold-launch.png"
+cp "$ARTIFACT_DIR/cold-launch-50s.png" "$ARTIFACT_DIR/cold-launch.png"
 
 if ! grep -Fq '[startup] app_mounted' "$ARTIFACT_DIR/cold-Reeplay.log"; then
   echo 'React root committed, but App.tsx did not mount' | tee "$ARTIFACT_DIR/startup-stage-at-30s.txt"

@@ -68,11 +68,13 @@ test -f "$APP_PATH/GoogleService-Info.plist"
 FIREBASE_BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' "$APP_PATH/GoogleService-Info.plist")"
 test "$FIREBASE_BUNDLE_ID" = "com.reeplayv2"
 
-xcrun simctl boot "$UDID" 2>/dev/null || true
+# Always start from a clean simulator state. A previously booted iOS 27
+# simulator can retain a suspended React surface even after the app is
+# uninstalled, which produces a black frame and prevents navigation mounting.
+xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
+xcrun simctl erase "$UDID"
+xcrun simctl boot "$UDID"
 xcrun simctl bootstatus "$UDID" -b
-# A simulator can retain CodePush data between smoke runs. Remove the app
-# before installation so this run cannot start from a stale OTA package.
-xcrun simctl uninstall "$UDID" com.reeplayv2 >/dev/null 2>&1 || true
 xcrun simctl install "$UDID" "$APP_PATH"
 
 capture_cold_checkpoint() {

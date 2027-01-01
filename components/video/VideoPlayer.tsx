@@ -1245,7 +1245,10 @@ useEffect(() =>{
           );
         }
       }
-    }, 25000);
+    // A broken/stale HLS URL must not leave the user behind an endless
+    // spinner. The source endpoint issues a fresh playback URL, so fail over
+    // quickly and let the user retry with an explicit error state.
+    }, 8000);
 
     return () => clearTimeout(timeout);
   }, [
